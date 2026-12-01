@@ -1,0 +1,31 @@
+"use client";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect } from "react";
+import { useAuth } from "@/lib/auth";
+import { canAccessRoute } from "@/lib/rbac";
+import { Skeleton } from "./ui";
+
+/**
+ * Client route guards:
+ *  1. AuthGuard  — no valid session → /login?next=…  (middleware.ts already does this before render)
+ *  2. RoleGuard  — role not allowed for the route → /unauthorized?from=…
+ * These are UX conveniences. The API enforces both checks independently (lib/mock/server.ts mirrors this).
+ */
+export function RouteGuard({ children }: { children: React.ReactNode }) {
+  const { session, ready } = useAuth();
+  const pathname = usePathname(); const router = useRouter();
+  const allowed = session && (pathname === "/unauthorized" || canAccessRoute(session.user.role, pathname));
+
+  useEffect(() => {
+    if (!ready) return;
+    if (!session) { router.replace(`/login?next=${encodeURIComponent(pathname)}`); return; }
+    if (!allowed) router.replace(`/unauthorized?from=${encodeURIComponent(pathname)}`);
+  }, [ready, session, allowed, pathname, router]);
+
+  if (!ready || !session || !allowed) return (
+    <div style={{ display: "grid", placeItems: "center", minHeight: "100vh" }} aria-busy aria-label="Checking your session">
+      <div style={{ width: 240, display: "grid", gap: 10 }}><Skeleton h={14} w="60%" /><Skeleton h={10} /><Skeleton h={10} w="80%" /></div>
+    </div>
+  );
+  return <>{children}</>;
+}
