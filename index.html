@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Margin Leak Guard</title>
+<meta name="description" content="COD reconciliation and margin leak detection for e-commerce sellers.">
+<link rel="stylesheet" href="assets/styles.css">
+</head><body>
+<header class="topbar"><div class="wrap">
+  <a class="logo" href="./"><i>₨</i>Margin Leak Guard</a>
+  <nav class="nav"><a class="active" href="./">Overview</a><a href="architecture/">Architecture</a></nav>
+</div></header>
+<main class="wrap">
+  <section class="hero">
+    <div class="eyebrow">COD Reconciliation &amp; Margin Leak Guard</div>
+    <h1>Find every rupee your courier didn't pay you.</h1>
+    <p class="lead">Match COD orders against courier settlements, flag short payments, overcharged fees and return losses, and see the true margin per order, SKU, courier and city.</p>
+    <p><span class="badge b-ok">Phase 1 · Scope done</span> <span class="badge b-ok">Phase 2 · Architecture done</span> <span class="badge b-plan">App · Planned</span></p>
+  </section>
+  <section class="section grid g4">
+    <div class="card"><div class="k">Worked-example leak</div><div class="v">PKR 1,773.64</div><p>20.5% of expected remittance (README §8.3)</p></div>
+    <div class="card"><div class="k">Exception types</div><div class="v">10</div><p>Missing, short, overcharged, duplicate…</p></div>
+    <div class="card"><div class="k">User roles</div><div class="v">4</div><p>Admin · Finance · Ops · Viewer</p></div>
+    <div class="card"><div class="k">Planned endpoints</div><div class="v">35</div><p>REST under <code>/api/v1</code></p></div>
+  </section>
+  <section class="section"><div class="card">
+    <h2>Explore the technical design</h2>
+    <p>System diagram, API map, auth flow, security boundaries and the freemium cloud stack.</p>
+    <p style="margin-top:12px"><a href="architecture/">Open the architecture page →</a></p>
+  </div></section>
+</main>
+<footer><div class="wrap">Day 1 competition build · Static preview. The application itself is not implemented yet.</div></footer>
+</body></html>

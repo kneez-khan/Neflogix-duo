@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>System Architecture</title>
+<meta name="description" content="Architecture, security boundaries and freemium stack for the COD Reconciliation & Margin Leak Guard Portal.">
+<link rel="stylesheet" href="../assets/styles.css">
+</head><body>
+<header class="topbar">
+  <div class="wrap">
+    <a class="logo" href="../"><i>₨</i>Margin Leak Guard</a>
+    <nav class="nav"><a class="hide-sm" href="../">Overview</a><a class="active" href="./">Architecture</a></nav>
+  </div>
+  <div class="subnav"><div class="wrap">
+    <a href="#overview">Overview</a><a href="#stack">Stack</a><a href="#diagram">System diagram</a><a href="#api">API map</a>
+    <a href="#auth">Auth flow</a><a href="#rbac">RBAC</a><a href="#security">Security</a><a href="#db">Database rules</a>
+    <a href="#env">Env vars</a><a href="#deploy">Freemium deploy</a><a href="#risks">Risks</a>
+  </div></div>
+</header>
+
+<main class="wrap">
+<section class="hero" id="overview">
+  <div class="eyebrow">Day 1 · Phase 2 · Architecture, Security &amp; Freemium Stack</div>
+  <h1>System Architecture</h1>
+  <p class="lead">A multi-tenant SaaS on <b>Next.js + Vercel</b> and <b>Supabase</b> (Postgres, Auth, Storage). Tenant isolation is enforced in the database with Row Level Security, every financial decision is made on the server, and money is stored as exact <code>numeric(14,2)</code>.</p>
+  <div class="callout" style="margin-top:16px"><b>Honesty note:</b> this page documents the <b>design</b>. Only the static website (this page and the overview) and <code>.env.example</code> exist today. Every API, auth, RLS and engine item is marked <span class="badge b-plan">Planned</span>.</div>
+</section>
+
+<section class="section grid g4">
+  <div class="card"><div class="k">Static site</div><div class="v" style="font-size:18px"><span class="badge b-ok">Implemented</span></div><p>/ and /architecture</p></div>
+  <div class="card"><div class="k">Architecture design</div><div class="v" style="font-size:18px"><span class="badge b-info">Designed</span></div><p>ARCHITECTURE.md</p></div>
+  <div class="card"><div class="k">API · Auth · RLS · Engine</div><div class="v" style="font-size:18px"><span class="badge b-plan">Planned</span></div><p>Next phases</p></div>
+  <div class="card"><div class="k">Courier APIs</div><div class="v" style="font-size:18px"><span class="badge b-muted">Post-MVP</span></div><p>CSV/XLSX upload in MVP</p></div>
+</section>
+
+<section class="section" id="stack">
+  <div class="section-head"><div><h2>Technology stack</h2><p>One recommended stack, chosen for free tiers and minimal moving parts.</p></div></div>
+  <div class="grid g4">
+    <div class="card"><div class="ic">⚛️</div><h3>Next.js 15 + TypeScript</h3><p>UI, protected routes, and the REST API through Route Handlers.</p><ul><li>Tailwind CSS</li><li>Zod shared validation</li></ul></div>
+    <div class="card"><div class="ic">▲</div><h3>Vercel Hobby</h3><p>CDN, serverless functions, preview deploy for every PR.</p><ul><li>Holds server secrets</li><li>Non-commercial tier</li></ul></div>
+    <div class="card"><div class="ic">🐘</div><h3>Supabase Postgres</h3><p>Data, RLS policies, and the reconciliation engine as a SQL function.</p><ul><li>numeric(14,2) money</li><li>Audit triggers</li></ul></div>
+    <div class="card"><div class="ic">🔐</div><h3>Supabase Auth</h3><p>Email/password, JWT with <code>business_id</code> + <code>role</code> claims.</p><ul><li>httpOnly cookies</li><li>Refresh-token rotation</li></ul></div>
+    <div class="card"><div class="ic">🗂️</div><h3>Supabase Storage</h3><p>Private bucket for raw uploaded settlement and order files.</p><ul><li>Path prefixed by business_id</li></ul></div>
+    <div class="card"><div class="ic">⏱️</div><h3>Upstash Redis</h3><p>Serverless rate limiting for login, imports and API calls.</p><ul><li>@upstash/ratelimit</li></ul></div>
+    <div class="card"><div class="ic">📄</div><h3>Papa Parse · SheetJS</h3><p>Server-side CSV/XLSX parsing with row-level error reports.</p><ul><li>5 MB upload cap</li></ul></div>
+    <div class="card"><div class="ic">🛰️</div><h3>Logs · Sentry (opt.)</h3><p>Vercel function logs + an append-only <code>audit_log</code> table.</p><ul><li>requestId on every error</li></ul></div>
+  </div>
+</section>
+
+<section class="section" id="diagram">
+  <div class="section-head"><div><h2>System architecture &amp; data flow</h2><p>Request path from the browser to the database. Dashed = planned for after the MVP.</p></div></div>
+  <div class="diagram">
+    <div class="lanes">
+      <div class="lane"><div class="lane-t">Client</div>
+        <div class="node brand"><b>Browser</b><small>Next.js React UI</small></div>
+        <div class="node"><b>Client validation</b><small>Zod (UX only)</small></div>
+        <div class="node"><b>Supabase Auth</b><small>sign-in · refresh → JWT</small></div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="lane"><div class="lane-t">Vercel (trusted server)</div>
+        <div class="node"><b>Middleware</b><small>session check · redirect to /login</small></div>
+        <div class="node brand"><b>Route Handlers /api/v1</b><small>rate limit → auth → role → Zod → ownership</small></div>
+        <div class="node"><b>Import service</b><small>hash · parse · validate rows</small></div>
+        <div class="node plan"><b>Courier API adapters</b><small>post-MVP</small></div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="lane"><div class="lane-t">Supabase (data)</div>
+        <div class="node brand"><b>Postgres + RLS</b><small>business_id = jwt.business_id</small></div>
+        <div class="node"><b>run_reconciliation()</b><small>match → expected → variance → exceptions</small></div>
+        <div class="node"><b>audit_log</b><small>insert-only, trigger-written</small></div>
+        <div class="node"><b>Storage (private)</b><small>{business_id}/uploads/…</small></div>
+      </div>
+    </div>
+  </div>
+  <div class="diagram" style="margin-top:14px">
+    <h3 style="margin-bottom:12px">Settlement upload → reconciliation</h3>
+    <div class="flow">
+      <div class="step"><span class="n">1</span>Upload file<small>POST /settlements/import</small></div><span class="sep">→</span>
+      <div class="step"><span class="n">2</span>Validate<small>role · size · columns · hash</small></div><span class="sep">→</span>
+      <div class="step"><span class="n">3</span>Store &amp; insert<small>one transaction</small></div><span class="sep">→</span>
+      <div class="step"><span class="n">4</span>Reconcile<small>rate card at ship date</small></div><span class="sep">→</span>
+      <div class="step"><span class="n">5</span>Exceptions<small>typed + severity</small></div><span class="sep">→</span>
+      <div class="step"><span class="n">6</span>Dashboard<small>leak · margin · RTO</small></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="api">
+  <div class="section-head">
+    <div><h2>API endpoint mapping</h2><p>Base path <code>/api/v1</code>. Every endpoint is scoped to the caller's business. <span class="badge b-plan">All planned</span></p></div>
+    <select id="apiFilter" aria-label="Filter by module" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text)"><option value="">All modules</option></select>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Method</th><th>Endpoint</th><th>Purpose</th><th>Auth</th><th>Roles</th><th>Validation</th><th>Status</th></tr></thead>
+    <tbody id="apiBody"></tbody>
+  </table></div>
+  <noscript><p>Enable JavaScript to see the endpoint table, or see ARCHITECTURE.md §5.</p></noscript>
+</section>
+
+<section class="section" id="auth">
+  <div class="section-head"><div><h2>Authentication &amp; session flow</h2><p>Supabase Auth JWT in httpOnly cookies. Middleware guards every <code>/app/*</code> route. <span class="badge b-plan">Planned</span></p></div></div>
+  <div class="diagram">
+    <div class="flow">
+      <div class="step"><span class="n">1</span>Login<small>POST /auth/login · 5/min/IP</small></div><span class="sep">→</span>
+      <div class="step"><span class="n">2</span>Supabase Auth<small>verify password</small></div><span class="sep">→</span>
+      <div class="step"><span class="n">3</span>JWT issued<small>~1h + rotating refresh token<br>claims: business_id, role</small></div><span class="sep">→</span>
+      <div class="step"><span class="n">4</span>Cookie set<small>httpOnly · Secure · SameSite=Lax</small></div><span class="sep">→</span>
+      <div class="step"><span class="n">5</span>Protected route<small>middleware validates · refreshes</small></div>
+    </div>
+    <div class="grid g3" style="margin-top:14px">
+      <div class="card"><h3>Unauthenticated</h3><p>Pages → <code>302 /login?next=…</code><br>API → <code>401 UNAUTHENTICATED</code></p></div>
+      <div class="card"><h3>Wrong role / other business</h3><p>Role → <code>403 FORBIDDEN</code><br>Another tenant's record → <code>404</code> (existence not revealed)</p></div>
+      <div class="card"><h3>Expiry &amp; logout</h3><p>Failed refresh → back to login. Logout revokes the refresh token and clears the cookie.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="rbac">
+  <div class="section-head"><div><h2>Role-based access control</h2><p>Enforced in three layers: UI (hides actions) → API <code>requireRole()</code> → database RLS.</p></div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Capability</th><th class="c">Admin</th><th class="c">Finance</th><th class="c">Ops</th><th class="c">Viewer</th></tr></thead>
+    <tbody>
+      <tr><td>Users &amp; business settings</td><td class="c yes">✓</td><td class="c no">—</td><td class="c no">—</td><td class="c no">—</td></tr>
+      <tr><td>Couriers &amp; rate cards</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c no">—</td><td class="c no">—</td></tr>
+      <tr><td>Import orders / settlements · run reconciliation</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c no">—</td></tr>
+      <tr><td>Notes &amp; disputes</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c no">—</td></tr>
+      <tr><td>Recover · write off · close period</td><td class="c yes">✓</td><td class="c yes">✓ <small>(write-off ≤ limit)</small></td><td class="c no">—</td><td class="c no">—</td></tr>
+      <tr><td>Margin &amp; profit reports</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c no">—</td><td class="c yes">✓</td></tr>
+      <tr><td>View exceptions · export</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+      <tr><td>Audit log</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c no">—</td><td class="c no">—</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="section" id="security">
+  <div class="section-head"><div><h2>Security boundaries</h2><p>Each request passes seven checks. Anything from the browser is treated as untrusted. <span class="badge b-plan">Planned</span></p></div></div>
+  <div class="diagram">
+    <div class="grid g3">
+      <div class="zone z-untrusted"><h3>Untrusted · Browser</h3>
+        <div class="node">Client-side Zod validation (UX only)</div>
+        <div class="node" style="margin-top:8px">Role-based hiding of buttons</div>
+        <div class="node" style="margin-top:8px">Generic error messages · no secrets in bundle</div></div>
+      <div class="zone z-trusted"><h3>Trusted · Vercel server</h3>
+        <div class="flow" style="flex-direction:column;align-items:stretch">
+          <div class="step"><span class="n">1</span>Rate limit</div><div class="step"><span class="n">2</span>Authenticate JWT</div>
+          <div class="step"><span class="n">3</span>Role check</div><div class="step"><span class="n">4</span>Zod validation</div>
+          <div class="step"><span class="n">5</span>Business ownership</div></div></div>
+      <div class="zone z-data"><h3>Data · Supabase</h3>
+        <div class="flow" style="flex-direction:column;align-items:stretch">
+          <div class="step"><span class="n">6</span>RLS policy<small>business_id = jwt.business_id</small></div>
+          <div class="step"><span class="n">7</span>Transaction + audit trigger<small>closed-period lock</small></div></div></div>
+    </div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>Backend controls</h3><ul><li>Rate limits: login 5/min/IP · imports 10/min/user · API 120/min/user</li><li>Upload checks: ≤ 5 MB, MIME + extension, SHA-256 duplicate block</li><li>CSV formula-injection escaping on exports</li><li>Uniform errors <code>{error:{code,message,requestId}}</code>, no stack traces</li></ul></div>
+    <div class="card"><h3>Financial data integrity</h3><ul><li>Imports and reconciliation runs are atomic transactions</li><li><code>net_amount = collected − Σ charges</code> (±0.01) or the line is flagged</li><li>Insert-only audit log written by triggers</li><li>Closed periods locked by trigger (BR-10); rate cards versioned (BR-04)</li></ul></div>
+  </div>
+</section>
+
+<section class="section" id="db">
+  <div class="section-head"><div><h2>Database access rules</h2><p>Postgres RLS is the final line of defense for tenant isolation. <span class="badge b-plan">Planned</span></p></div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Rule</th><th>Mechanism</th></tr></thead>
+    <tbody>
+      <tr><td>RLS on every table</td><td><code>alter table … enable row level security</code></td></tr>
+      <tr><td>Tenant isolation</td><td><code>using (business_id = (auth.jwt()-&gt;&gt;'business_id')::uuid)</code></td></tr>
+      <tr><td>Role-restricted writes</td><td><code>with check (auth.jwt()-&gt;&gt;'role' in ('admin','finance'))</code> on rate_cards, write-offs</td></tr>
+      <tr><td>Viewer read-only</td><td>No INSERT / UPDATE / DELETE policy matches <code>viewer</code></td></tr>
+      <tr><td>Immutable audit log</td><td>SELECT for admin/finance only; no UPDATE/DELETE policy</td></tr>
+      <tr><td>Restricted credentials</td><td>App uses anon key + user JWT; service role only in server-only admin jobs</td></tr>
+      <tr><td>Exact money</td><td><code>numeric(14,2)</code> + <code>check</code> constraints</td></tr>
+      <tr><td>Storage isolation</td><td>Private bucket; object path <code>{business_id}/…</code> with storage RLS</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="section" id="env">
+  <div class="section-head"><div><h2>Environment variable isolation</h2><p>Only <code>NEXT_PUBLIC_*</code> values reach the browser. <code>.env*</code> files are git-ignored; <code>.env.example</code> has placeholders only. <span class="badge b-ok">.env.example implemented</span></p></div></div>
+  <div class="grid g2">
+    <div class="card"><h3><span class="badge b-info">Public</span> Shipped to browser</h3>
+<pre class="env"><span class="pre-k">NEXT_PUBLIC_SUPABASE_URL</span>=https://&lt;ref&gt;.supabase.co
+<span class="pre-k">NEXT_PUBLIC_SUPABASE_ANON_KEY</span>=&lt;anon-key&gt;
+<span class="c"># safe: every query is still filtered by RLS</span></pre></div>
+    <div class="card"><h3><span class="badge b-bad">Secret</span> Server only</h3>
+<pre class="env"><span class="pre-k">SUPABASE_SERVICE_ROLE_KEY</span>=&lt;never NEXT_PUBLIC_&gt;
+<span class="pre-k">UPSTASH_REDIS_REST_URL</span>=…
+<span class="pre-k">UPSTASH_REDIS_REST_TOKEN</span>=…
+<span class="pre-k">SENTRY_DSN</span>=… <span class="c"># optional</span>
+<span class="pre-k">APP_URL</span>=…</pre></div>
+  </div>
+</section>
+
+<section class="section" id="deploy">
+  <div class="section-head"><div><h2>Freemium deployment stack</h2><p>Free-tier limits are approximate as published by providers, can change, and are not guaranteed.</p></div></div>
+  <div class="grid g4">
+    <div class="card"><div class="ic">▲</div><h3>Vercel Hobby</h3><p>Next.js hosting, functions, preview deploys.</p><ul><li>Non-commercial use only</li><li>Function duration &amp; bandwidth caps</li></ul></div>
+    <div class="card"><div class="ic">🐘</div><h3>Supabase Free</h3><p>Postgres + Auth + Storage.</p><ul><li>~500 MB DB · ~1 GB storage</li><li>Pauses after ~1 week of no activity</li><li>No automatic backups</li></ul></div>
+    <div class="card"><div class="ic">⏱️</div><h3>Upstash Free</h3><p>Redis over HTTP for rate limits.</p><ul><li>Command quota per day/month</li></ul></div>
+    <div class="card"><div class="ic">🛰️</div><h3>Sentry Developer</h3><p>Optional error tracking.</p><ul><li>Monthly event quota</li></ul></div>
+  </div>
+  <div class="diagram" style="margin-top:14px"><div class="flow">
+    <div class="step"><span class="n">1</span>git push<small>GitHub</small></div><span class="sep">→</span>
+    <div class="step"><span class="n">2</span>Pull request<small>Vercel preview + dev DB</small></div><span class="sep">→</span>
+    <div class="step"><span class="n">3</span>Merge to main<small>Vercel production</small></div><span class="sep">→</span>
+    <div class="step"><span class="n">4</span>Migrations<small>supabase db push</small></div>
+  </div></div>
+</section>
+
+<section class="section" id="risks">
+  <div class="section-head"><div><h2>Risks &amp; limitations</h2></div></div>
+  <div class="grid g3">
+    <div class="card"><h3>Free project pausing</h3><p>Supabase pauses idle projects. Ping before demos; upgrade to Pro for production.</p></div>
+    <div class="card"><h3>Serverless time limits</h3><p>5 MB cap and batched rows. Heavy reconciliation runs inside Postgres.</p></div>
+    <div class="card"><h3>Service-role key leak</h3><p>It would bypass RLS. Kept in server-only modules, with a rotation procedure.</p></div>
+    <div class="card"><h3>Stale role claims</h3><p>Short JWT lifetime plus forced refresh after a role change.</p></div>
+    <div class="card"><h3>Courier format drift</h3><p>Column mapping for each courier. APIs come after the MVP.</p></div>
+    <div class="card"><h3>Not yet built</h3><p>APIs, auth and RLS are designs only. Status badges show this throughout.</p></div>
+  </div>
+</section>
+</main>
+<footer><div class="wrap">Full detail: ARCHITECTURE.md · Business scope: README.md · Day 1 · Phase 2</div></footer>
+
+<script>
+const R={A:"Admin",F:"Finance",O:"Ops",V:"Viewer"};
+const api=[
+["Authentication","POST","/auth/login","Sign in, set session cookie","Public","—","email, password 8–72; 5/min/IP"],
+["Authentication","POST","/auth/logout","Revoke session","Yes","All","—"],
+["Authentication","GET","/auth/me","Current user, role, business","Yes","All","—"],
+["Authentication","POST","/auth/password-reset","Send reset email","Public","—","email; always 200"],
+["Users","GET","/users","List business users","Yes","A","pagination"],
+["Users","POST","/users/invite","Invite user with role","Yes","A","email, role enum"],
+["Users","PATCH","/users/:id","Change role / deactivate","Yes","A","keep ≥ 1 admin"],
+["Business","GET","/business","Business settings","Yes","All","—"],
+["Business","PATCH","/business","Tolerance, SLA, write-off limit","Yes","A","tolerance 0–1000, SLA 1–90"],
+["Couriers","GET","/couriers","List couriers","Yes","All","—"],
+["Couriers","POST","/couriers","Add courier","Yes","A,F","name, unique code"],
+["Couriers","GET","/couriers/:id/rate-cards","Rate-card versions","Yes","All","—"],
+["Couriers","POST","/couriers/:id/rate-cards","New rate-card version","Yes","A,F","fees ≥ 0, % 0–100, no overlap"],
+["Orders","GET","/orders","List / filter orders","Yes","All","status, courier, dates"],
+["Orders","GET","/orders/:id","Order + reconciliation result","Yes","All","—"],
+["Orders","POST","/orders/import","CSV/XLSX import","Yes","A,F,O","≤ 5 MB, columns, unique order_id, file hash"],
+["Shipments","GET","/shipments","Shipments & courier status","Yes","All","—"],
+["Shipments","PATCH","/shipments/:id","Fix tracking no. / weight","Yes","A,F,O","period open, weight > 0"],
+["Settlements","POST","/settlements/import","Upload settlement batch","Yes","A,F,O","≤ 5 MB, amounts ≥ 0, dup tracking flagged"],
+["Settlements","GET","/settlements","List batches","Yes","All","—"],
+["Settlements","GET","/settlements/:id/lines","Batch lines","Yes","All","pagination"],
+["Reconciliation","POST","/reconciliations","Run engine for period","Yes","A,F,O","period open, one run at a time"],
+["Reconciliation","GET","/reconciliations/:id","Run summary","Yes","All","—"],
+["Discrepancies","GET","/discrepancies","Exception queue","Yes","All","type, severity, courier, status"],
+["Discrepancies","PATCH","/discrepancies/:id","Note / accept / escalate","Yes","A,F,O","valid state transition"],
+["Discrepancies","POST","/discrepancies/:id/dispute","Raise courier dispute","Yes","A,F,O","claim ≤ |variance|"],
+["Discrepancies","POST","/discrepancies/:id/recover","Mark recovered","Yes","A,F","0 < amount ≤ claim"],
+["Discrepancies","POST","/discrepancies/:id/write-off","Request / approve write-off","Yes","A,F","Finance ≤ limit, Admin above"],
+["Expenses","GET","/expenses","Packaging, damage costs","Yes","A,F,V","—"],
+["Expenses","POST","/expenses","Add cost","Yes","A,F","amount > 0, category enum, period open"],
+["Periods & Audit","POST","/periods/:id/close","Close & lock month","Yes","A,F","no runs in progress"],
+["Periods & Audit","GET","/audit-log","Audit trail","Yes","A,F","date range"],
+["Reports","GET","/dashboard/summary","Expected, received, leak %, RTO %","Yes","All","period_id"],
+["Reports","GET","/reports/margin","True margin by order/sku/courier/city","Yes","A,F,V","groupBy enum"],
+["Reports","GET","/reports/export","CSV export","Yes","All","type enum"]];
+const body=document.getElementById("apiBody"),sel=document.getElementById("apiFilter");
+const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+[...new Set(api.map(a=>a[0]))].forEach(g=>sel.add(new Option(g,g)));
+function render(f){let h="",last="";for(const[g,m,p,u,a,r,v]of api){if(f&&g!==f)continue;
+ if(g!==last){h+=`<tr class="grp"><td colspan="7">${esc(g)}</td></tr>`;last=g}
+ const roles=r==="All"||r==="—"?r:r.split(",").map(x=>R[x]).join(", ");
+ h+=`<tr><td><span class="m ${m}">${m}</span></td><td><code>/api/v1${esc(p)}</code></td><td>${esc(u)}</td><td>${a==="Public"?'<span class="badge b-muted">Public</span>':'<span class="badge b-info">Session</span>'}</td><td>${esc(roles)}</td><td>${esc(v)}</td><td><span class="badge b-plan">Planned</span></td></tr>`}
+ body.innerHTML=h}
+sel.addEventListener("change",e=>render(e.target.value));render("");
+</script>
+</body></html>
