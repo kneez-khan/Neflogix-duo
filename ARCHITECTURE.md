@@ -1,4 +1,4 @@
-# Architecture — COD Reconciliation & Margin Leak Guard Portal
+# Architecture — MarginX (COD Reconciliation & Margin Leak Guard Portal)
 
 > **Phase:** Day 1 · Phase 2 (Architecture, Security & Freemium Stack)
 > **Source of truth for business rules:** [README.md](README.md) (Phase 1)
@@ -32,7 +32,7 @@ Design principles:
 
 | Layer | Choice | Responsibility |
 |---|---|---|
-| Frontend | **Next.js 15 (App Router) + TypeScript + Tailwind CSS** | UI, protected pages, client-side validation |
+| Frontend | **Next.js 15 (App Router) + TypeScript + custom CSS design system** (`app/globals.css`, CSS variables, light/dark tokens; no CSS framework) | UI, protected pages, client-side validation |
 | API / backend | **Next.js Route Handlers** (`/api/v1/*`) on Vercel serverless functions | REST API, Zod validation, RBAC, file parsing |
 | Hosting | **Vercel** (Hobby tier) | Builds, CDN, serverless functions, preview deploys |
 | Database | **Supabase Postgres** | Data, RLS policies, reconciliation SQL functions |

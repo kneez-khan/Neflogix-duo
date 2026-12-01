@@ -1,19 +1,30 @@
 "use client";
+import "./login.css";
+import { LogoWordmark } from "@/components/Logo";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, ArrowRight, Eye, EyeOff, Info, ShieldAlert, ShieldCheck, TrendingDown, Wallet } from "lucide-react";
+import { AlertCircle, ArrowRight, BarChart3, Briefcase, Eye, EyeOff, Info, Lock, LogIn, Mail, ShieldCheck, Truck, UserCog, Users, Zap } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import type { ApiError } from "@/lib/api/client";
 import { validate, v } from "@/lib/validation";
-import { Button, Field, useForm } from "@/components/ui";
+import { useForm } from "@/components/ui";
 import { DEMO_PASSWORD } from "@/lib/mock/data";
 import { ROLE_LABEL } from "@/lib/rbac";
 import type { Role } from "@/lib/types";
 
-const DEMO: { role: Role; email: string }[] = [
-  { role: "admin", email: "admin@demo.pk" }, { role: "finance", email: "finance@demo.pk" },
-  { role: "ops", email: "ops@demo.pk" }, { role: "viewer", email: "viewer@demo.pk" },
+const DEMO: { role: Role; email: string; icon: typeof Users }[] = [
+  { role: "admin", email: "admin@demo.pk", icon: Users }, { role: "finance", email: "finance@demo.pk", icon: Briefcase },
+  { role: "ops", email: "ops@demo.pk", icon: Truck }, { role: "viewer", email: "viewer@demo.pk", icon: UserCog },
 ];
+
+function Brand() {
+  return (
+    <div className="lx-brand">
+      <div><LogoWordmark height={34} /><span>COD Reconciliation</span></div>
+    </div>
+  );
+}
 
 function LoginForm() {
   const router = useRouter(); const params = useSearchParams();
@@ -42,64 +53,68 @@ function LoginForm() {
   }
 
   return (
-    <form className="auth-card" onSubmit={submit} noValidate>
-      <div className="brand" style={{ padding: 0, border: 0, height: "auto", marginBottom: 28 }}>
-        <span className="brand-mark"><ShieldAlert size={17} /></span><span>Margin Leak Guard<small>COD reconciliation</small></span>
-      </div>
-      <h1 style={{ fontSize: 24, fontWeight: 650 }}>Sign in</h1>
-      <p className="muted" style={{ margin: "6px 0 22px" }}>Welcome back. Sign in to reconcile your courier settlements.</p>
+    <form className="lx-card" onSubmit={submit} noValidate>
+      <Brand />
+      <h1>Sign in</h1>
+      <p className="lx-sub">Welcome back. Sign in to reconcile your courier settlements.</p>
 
-      {reason === "expired" && <div className="alert warn" style={{ marginBottom: 16 }}><Info size={16} style={{ flex: "none", marginTop: 2 }} />Your session expired. Please sign in again to continue.</div>}
-      {reason === "signed_out" && <div className="alert info" style={{ marginBottom: 16 }}><Info size={16} style={{ flex: "none", marginTop: 2 }} />You have been signed out.</div>}
-      {formError && <div className="alert err" role="alert" style={{ marginBottom: 16 }}><AlertCircle size={16} style={{ flex: "none", marginTop: 2 }} />{formError}</div>}
+      {reason === "expired" && <div className="lx-alert warn"><Info size={20} />Your session expired. Please sign in again.</div>}
+      {reason === "signed_out" && <div className="lx-alert"><Info size={20} />You have been signed out.</div>}
+      {formError && <div className="lx-alert err" role="alert"><AlertCircle size={20} />{formError}</div>}
 
-      <div style={{ display: "grid", gap: 16 }}>
-        <Field label="Work email" htmlFor="email" error={errors.email}>
-          <input className="input" type="email" autoComplete="email" placeholder="you@company.com" {...bind("email")} />
-        </Field>
-        <Field label="Password" htmlFor="password" error={errors.password}>
-          <div className="input-wrap">
-            <input className="input" type={show ? "text" : "password"} autoComplete="current-password" placeholder="••••••••" style={{ paddingRight: 44 }} {...bind("password")} />
-            <button type="button" className="btn ghost sm icon adorn" onClick={() => setShow(s => !s)} aria-label={show ? "Hide password" : "Show password"}>{show ? <EyeOff size={16} /> : <Eye size={16} />}</button>
-          </div>
-        </Field>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <label className="check"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />Keep me signed in for 8 hours</label>
-        </div>
-        <Button variant="primary" type="submit" loading={busy} style={{ height: 42 }}>{busy ? "Signing in…" : <>Sign in <ArrowRight size={16} /></>}</Button>
+      <label className="lx-label" htmlFor="email">Work email</label>
+      <div className={"lx-input" + (errors.email ? " bad" : "")}>
+        <Mail size={20} />
+        <input type="email" autoComplete="email" placeholder="you@company.com" {...bind("email")} />
       </div>
+      {errors.email && <p className="lx-err">{errors.email}</p>}
 
-      <div style={{ marginTop: 28 }}>
-        <div className="section-t" style={{ marginTop: 0 }}>Demo accounts · password <span className="mono">{DEMO_PASSWORD}</span></div>
-        <div className="demo-accounts">
-          {DEMO.map(d => <button type="button" key={d.role} onClick={() => { setValues({ email: d.email, password: DEMO_PASSWORD }); setErrors({}); setFormError(null); }}>
-            <b>{ROLE_LABEL[d.role]}</b><br /><span className="muted">{d.email}</span></button>)}
-        </div>
-        <p className="faint" style={{ fontSize: 12, marginTop: 12 }}>Demo mode: sign-in is handled by an in-browser mock API. Without “Keep me signed in”, sessions expire after 30 minutes.</p>
+      <label className="lx-label" htmlFor="password">Password</label>
+      <div className={"lx-input" + (errors.password ? " bad" : "")}>
+        <Lock size={20} />
+        <input type={show ? "text" : "password"} autoComplete="current-password" placeholder="••••••••" {...bind("password")} />
+        <button type="button" onClick={() => setShow(s => !s)} aria-label={show ? "Hide password" : "Show password"}>{show ? <Eye size={20} /> : <EyeOff size={20} />}</button>
       </div>
+      {errors.password && <p className="lx-err">{errors.password}</p>}
+
+      <label className="lx-check"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} /><span />Keep me signed in for 8 hours</label>
+
+      <button className="lx-btn" type="submit" disabled={busy}>
+        {busy ? <><span className="lx-spin" />Signing in…</> : <><LogIn size={19} />Sign In<ArrowRight size={18} /></>}
+      </button>
+
+      <div className="lx-or"><span>or continue with a demo account</span></div>
+      <div className="lx-demo">
+        {DEMO.map(({ role, email, icon: I }) => (
+          <button type="button" key={role} onClick={() => { setValues({ email, password: DEMO_PASSWORD }); setErrors({}); setFormError(null); }}>
+            <I size={22} /><span><b>{ROLE_LABEL[role]}</b><small>{email}</small></span>
+          </button>
+        ))}
+      </div>
+      <p className="lx-note">Demo mode · password <code>{DEMO_PASSWORD}</code> · sign-in runs against an in-browser mock API.</p>
     </form>
   );
 }
 
 export default function LoginPage() {
   return (
-    <div className="auth">
-      <aside className="auth-side">
-        <div style={{ position: "relative", zIndex: 1 }}>
-          <div style={{ fontSize: 12, letterSpacing: ".08em", textTransform: "uppercase", color: "#98a2b3", fontWeight: 600 }}>For COD-first e-commerce teams</div>
-          <h2 style={{ fontSize: 34, lineHeight: 1.15, marginTop: 14, color: "#fff", maxWidth: 460 }}>Know exactly what your couriers owe you.</h2>
-          <p style={{ color: "#98a2b3", maxWidth: 440, fontSize: 15 }}>Match every COD order to its settlement, catch overcharged fees and missing payouts, and see your true margin after returns.</p>
+    <div className="lx">
+      <ThemeToggle className="lx-theme" />
+      <section className="lx-hero">
+        <div className="lx-top">
+          <Brand />
+          <span className="lx-pill"><ShieldCheck size={20} />Secure &amp; Reliable</span>
         </div>
-        <div style={{ display: "grid", gap: 14, position: "relative", zIndex: 1, maxWidth: 440 }}>
-          {[{ i: Wallet, t: "Settlement matching", d: "Expected vs received for every tracking number" },
-            { i: TrendingDown, t: "Margin leak detection", d: "Weight disputes, fee overcharges, missing payouts" },
-            { i: ShieldCheck, t: "Audit-ready", d: "Role-based access and a full dispute trail" }].map(({ i: I, t, d }) =>
-            <div key={t} style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>
-              <span style={{ width: 36, height: 36, borderRadius: 9, background: "rgba(255,255,255,.08)", display: "grid", placeItems: "center", flex: "none" }}><I size={18} /></span>
-              <div><b style={{ color: "#fff" }}>{t}</b><div style={{ color: "#98a2b3", fontSize: 13.5 }}>{d}</div></div></div>)}
+        <h2>Know exactly what your couriers <em>owe you.</em></h2>
+        <p className="lx-lead">Match every COD order to its settlement, catch overcharged fees and missing payouts, and see your true margin after returns.</p>
+        <div className="lx-feats">
+          {[{ i: BarChart3, t: "Track Settlements", d: "In Real-Time" }, { i: ShieldCheck, t: "Find Discrepancies", d: "Instantly" }, { i: Zap, t: "Maximize Profit", d: "With Confidence" }]
+            .map(({ i: I, t, d }) => <div key={t}><I size={30} /><b>{t}</b><span>{d}</span></div>)}
         </div>
-      </aside>
-      <div className="auth-form"><Suspense><LoginForm /></Suspense></div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="lx-art" src="/brand/login-illustration.png" alt="MarginX delivery truck and parcels" />
+      </section>
+      <main className="lx-side"><Suspense><LoginForm /></Suspense></main>
     </div>
   );
 }

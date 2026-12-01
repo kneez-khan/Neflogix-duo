@@ -1,18 +1,11 @@
 :root{
-  --bg:#f6f7fb;--surface:#fff;--surface-2:#f1f3f9;--border:#e3e6ef;
-  --text:#0f172a;--muted:#5b6478;--brand:#4f46e5;--brand-soft:#eef0ff;
-  --ok:#0f9d6b;--ok-soft:#e6f6ef;--warn:#b7791f;--warn-soft:#fdf4e3;
-  --bad:#d14343;--bad-soft:#fdecec;--info:#2563eb;--info-soft:#e8f0fe;
-  --shadow:0 1px 2px rgba(16,24,40,.04),0 4px 16px rgba(16,24,40,.06);
-  --radius:14px;
+  --bg:#f6f5fc;--surface:#fff;--surface-2:#f6f4fe;--border:#e9e7f5;
+  --text:#0d1033;--muted:#5d6280;--brand:#5b3df5;--brand-soft:#efecff;
+  --ok:#067647;--ok-soft:#e9f9f0;--warn:#b54708;--warn-soft:#fff6e6;
+  --bad:#c42b1c;--bad-soft:#fdeeec;--info:#1d6bf3;--info-soft:#ebf3ff;
+  --shadow:0 1px 2px rgba(40,30,110,.04),0 6px 20px rgba(70,50,160,.05);
+  --radius:18px;color-scheme:light;
 }
-@media (prefers-color-scheme:dark){:root{
-  --bg:#0b1020;--surface:#121a2e;--surface-2:#182239;--border:#25304a;
-  --text:#e6e9f2;--muted:#98a2b8;--brand:#8b86ff;--brand-soft:#1e2147;
-  --ok:#34d399;--ok-soft:#0f2e25;--warn:#fbbf24;--warn-soft:#33270d;
-  --bad:#f87171;--bad-soft:#3a1717;--info:#60a5fa;--info-soft:#132849;
-  --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 16px rgba(0,0,0,.25);
-}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:120px}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -102,3 +95,9 @@ td.c,th.c{text-align:center}
 pre.env{background:#0b1020;color:#d6dcf0;padding:16px;border-radius:12px;overflow-x:auto;font:12.5px/1.6 ui-monospace,Consolas,monospace;margin:0}
 pre.env .c{color:#7d88a6}.pre-k{color:#8b86ff}
 footer{border-top:1px solid var(--border);margin-top:40px;padding:24px 0;color:var(--muted);font-size:13px}
+
+/* MarginX theme (matches the app) */
+body{background:radial-gradient(1100px 520px at 100% -10%,#ebe6ff 0,transparent 60%),radial-gradient(800px 420px at -10% 110%,#fff3e6 0,transparent 60%),var(--bg);background-attachment:fixed}
+.topbar{background:rgba(255,255,255,.8)}
+.logo img{height:28px;width:auto}
+.btn-back{margin-left:8px}

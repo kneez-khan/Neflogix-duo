@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   Bell, Boxes, Building2, CalendarRange, ChevronDown, ChevronRight, FileBarChart, GitCompareArrows, LayoutDashboard, LogOut, Menu,
-  Network, PanelLeftClose, PanelLeftOpen, PieChart, Receipt, Search, Settings, ShieldAlert, Truck, Undo2, Users, Wallet, CheckCircle2, AlertCircle, Info, X, MoreHorizontal,
+  Network, ScrollText, PanelLeftClose, PanelLeftOpen, PieChart, Receipt, Search, Settings, ShieldAlert, Truck, Undo2, Users, Wallet, CheckCircle2, AlertCircle, Info, X, MoreHorizontal,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { RANGE_LABEL, useApi, useApp, type RangeKey } from "@/lib/app-state";
@@ -12,6 +12,9 @@ import { api, API_MODE } from "@/lib/api/client";
 import { canAccessRoute, ROLE_LABEL } from "@/lib/rbac";
 import type { Notification } from "@/lib/types";
 import { Badge } from "./ui";
+import { LogoMark, LogoWordmark } from "./Logo";
+import { ThemeToggle } from "./ThemeToggle";
+import { NotificationCenter } from "./NotificationCenter";
 
 type NavItem = { href: string; label: string; icon: typeof Boxes; countKey?: boolean; external?: boolean };
 const NAV: { group: string; items: NavItem[] }[] = [
@@ -31,6 +34,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
   ] },
   { group: "Workspace", items: [
     { href: "/team", label: "Team & Roles", icon: Users },
+    { href: "/audit", label: "Audit Log", icon: ScrollText },
     { href: "/architecture", label: "Architecture", icon: Network, external: true },
     { href: "/settings", label: "Settings", icon: Settings },
   ] },
@@ -68,8 +72,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <div className={`shell ${collapsed ? "collapsed" : ""} ${drawer ? "drawer-open" : ""}`}>
       <aside className="sidebar" aria-label="Main navigation">
         <div className="brand">
-          <span className="brand-mark"><ShieldAlert size={17} /></span>
-          <span className="brand-text">Margin Leak Guard<small>COD reconciliation</small></span>
+          <span className="brand-icon"><LogoMark size={26} /></span>
+          <span className="brand-text"><LogoWordmark height={26} /><small>COD reconciliation</small></span>
           <button className="btn ghost sm icon mobile-only" style={{ marginLeft: "auto" }} onClick={() => setDrawer(false)} aria-label="Close menu"><X size={18} /></button>
         </div>
         <nav className="nav">
@@ -89,6 +93,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <div className="sidebar-foot">
+          <div className="mobile-only" style={{ justifyContent: "space-between", alignItems: "center", width: "100%", marginBottom: 10, fontSize: 13, fontWeight: 600 }}><span className="muted">Theme</span><ThemeToggle /></div>
           {API_MODE === "mock" && <div className="demo-pill" title="Data comes from the in-browser mock API"><Info size={14} style={{ flex: "none", marginTop: 1 }} /><span className="sf-text">Demo mode: sample data, mock API</span></div>}
           <button className="btn ghost sm collapse-btn desktop-only" style={{ width: "100%", marginTop: 8 }} onClick={toggleCollapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
             {collapsed ? <PanelLeftOpen size={16} /> : <><PanelLeftClose size={16} /><span className="sf-text">Collapse</span></>}
@@ -107,7 +112,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <div className="top-actions">
             <GlobalSearch />
             <RangePicker range={range} setRange={setRange} />
-            <Notifications onGo={href => router.push(href)} />
+            <ThemeToggle className="desktop-only" />
+            <NotificationCenter />
             <Profile name={session?.user.name ?? ""} email={session?.user.email ?? ""} role={role ? ROLE_LABEL[role] : ""} business={session?.business.name ?? ""} onLogout={() => logout("manual")} />
           </div>
         </header>
@@ -181,31 +187,6 @@ function RangePicker({ range, setRange }: { range: RangeKey; setRange: (r: Range
         <div className="menu-head faint" style={{ fontSize: 12 }}>Order date · as of 30 Nov 2026</div>
         {(Object.keys(RANGE_LABEL) as RangeKey[]).map(k => <button key={k} className="menu-item" role="option" aria-selected={k === range} onClick={() => { setRange(k); setOpen(false); }}>
           {RANGE_LABEL[k]}{k === range && <CheckCircle2 size={15} style={{ marginLeft: "auto", color: "var(--accent)" }} />}</button>)}
-      </div>}
-    </div>
-  );
-}
-
-function Notifications({ onGo }: { onGo: (href: string) => void }) {
-  const { open, setOpen, ref } = usePopover();
-  const { data, retry, error } = useApi<Notification[]>("/notifications");
-  const unread = data?.filter(n => !n.read).length ?? 0;
-  const markAll = async () => { try { await api.post("/notifications/read"); } finally { retry(); } };
-  return (
-    <div className="pop-wrap" ref={ref}>
-      <button className="btn ghost icon" style={{ position: "relative" }} onClick={() => setOpen(o => !o)} aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`} aria-expanded={open}>
-        <Bell size={19} />{unread > 0 && <span className="dot-badge" />}
-      </button>
-      {open && <div className="popover" style={{ width: "min(380px, calc(100vw - 24px))", right: -40 }}>
-        <div className="menu-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>Alerts</b>
-          {unread > 0 && <button className="btn ghost sm" onClick={markAll}>Mark all read</button>}</div>
-        <div className="menu-sep" />
-        {error ? <div className="menu-head muted">Couldn’t load alerts. {error.message}</div>
-          : !data?.length ? <div className="menu-head muted">You’re all caught up.</div>
-          : data.map(n => <button key={n.id} className="menu-item" style={{ alignItems: "flex-start" }} onClick={() => { setOpen(false); onGo(n.href); }}>
-            <span style={{ width: 8, height: 8, borderRadius: 4, marginTop: 6, flex: "none", background: n.read ? "transparent" : "var(--accent)" }} />
-            <span style={{ flex: 1 }}><b style={{ fontSize: 13 }}>{n.title}</b> <Badge tone={n.severity === "High" ? "neg" : "warn"}>{n.severity}</Badge><br /><span className="muted" style={{ fontSize: 12.5 }}>{n.body}</span></span>
-          </button>)}
       </div>}
     </div>
   );

@@ -5,7 +5,7 @@
  * State lives in memory and resets on page reload. Data is DEMONSTRATION data.
  */
 import { reconcile, expectedCharges, r2 } from "../finance";
-import type { Courier, DiscrepancyStatus, Expense, ExpenseCategory, Notification, Order, ReconResult, Role, SettlementBatch, User } from "../types";
+import type { AuditCategory, AuditEntry, AuditOutcome, NotificationCategory, Priority, Courier, DiscrepancyStatus, Expense, ExpenseCategory, Notification, Order, ReconResult, Role, SettlementBatch, User } from "../types";
 import { business as seedBusiness, buildDataset, couriers as seedCouriers, DEMO_PASSWORD, DEMO_TODAY } from "./data";
 
 export interface MockResponse { status: number; body: unknown; headers?: Record<string, string> }
@@ -153,18 +153,39 @@ function dashboard(q: URLSearchParams) {
   };
 }
 
-function notifications(): Notification[] {
-  const ex = db.results.filter(r => ["MISSING_SETTLEMENT", "DUPLICATE_SETTLEMENT", "WEIGHT_DISPUTE"].includes(r.type) && r.status === "Open").slice(0, 6);
-  return ex.map(r => ({
-    id: `n-${r.id}`, severity: r.severity,
-    title: r.type === "MISSING_SETTLEMENT" ? "Settlement overdue" : r.type === "DUPLICATE_SETTLEMENT" ? "Duplicate settlement line" : "Weight billing variance",
-    body: `${db.orders.find(o => o.id === r.orderId)?.orderNo ?? r.tracking} · ${r.explanation}`,
-    at: "2026-11-30", read: db.readNotifications.has(`n-${r.id}`), href: `/discrepancies?id=${r.id}`,
-  }));
+// ---------- Notifications (priority-based alert feed) ----------
+// Persisted in this browser (demo) so alerts survive reloads; newest first.
+const NOTIF_KEY = "mlg_notifs_v2";
+const notifs: Notification[] = (() => { try { const raw = localStorage.getItem(NOTIF_KEY); return raw ? JSON.parse(raw) as Notification[] : []; } catch { return []; } })();
+const saveNotifs = () => { try { localStorage.setItem(NOTIF_KEY, JSON.stringify(notifs.slice(0, 200))); } catch { /* storage unavailable */ } };
+const SEV_OF: Record<Priority, Notification["severity"]> = { Critical: "High", High: "High", Medium: "Medium", Low: "Low" };
+
+export function pushNotif(n: { title: string; body: string; priority: Priority; category: NotificationCategory; href: string; at?: string; read?: boolean }) {
+  notifs.unshift({ id: `n_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`, at: n.at ?? new Date().toISOString(), read: n.read ?? false, severity: SEV_OF[n.priority], ...n });
+  saveNotifs();
 }
 
+if (!notifs.length) (() => {
+  // Seed (DEMONSTRATION data): derived from open reconciliation exceptions plus operational events.
+  const open = db.results.filter(r => r.status === "Open" && !["MATCHED", "PENDING"].includes(r.type));
+  const ord = (id?: string | null) => db.orders.find(o => o.id === id)?.orderNo;
+  const seed: Parameters<typeof pushNotif>[0][] = [];
+  const dup = open.find(r => r.type === "DUPLICATE_SETTLEMENT");
+  if (dup) seed.push({ priority: "Critical", category: "Discrepancy", title: "Duplicate settlement charge", body: `${ord(dup.orderId) ?? dup.tracking} was charged twice · ${pkrS(Math.abs(dup.variance))} at risk`, href: `/discrepancies?id=${dup.id}`, at: "2026-11-30T16:42:00+05:00" });
+  open.filter(r => r.type === "MISSING_SETTLEMENT").slice(0, 2).forEach((r, i) => seed.push({ priority: "High", category: "Settlement", title: "Settlement overdue", body: `${ord(r.orderId) ?? r.tracking} delivered but not remitted after the SLA · ${pkrS(Math.abs(r.variance))}`, href: `/discrepancies?id=${r.id}`, at: `2026-11-30T1${4 - i}:10:00+05:00` }));
+  seed.push({ priority: "High", category: "Security", title: "Repeated failed sign-ins", body: "3 failed attempts for admin@demo.pk from 182.185.20.7 in 10 minutes", href: "/audit", at: "2026-11-30T09:05:00+05:00" });
+  open.filter(r => r.type === "WEIGHT_DISPUTE").slice(0, 2).forEach((r, i) => seed.push({ priority: "Medium", category: "Discrepancy", title: "Weight billing variance", body: `${ord(r.orderId) ?? r.tracking} · ${r.explanation}`, href: `/discrepancies?id=${r.id}`, at: `2026-11-29T1${7 - i}:30:00+05:00`, read: i === 1 }));
+  seed.push({ priority: "Medium", category: "Reconciliation", title: "Reconciliation finished with exceptions", body: `${open.length} open exceptions need review for November 2026`, href: "/reconciliation", at: "2026-11-29T09:14:30+05:00", read: true });
+  seed.push({ priority: "Low", category: "Settlement", title: "Settlement batch received", body: "IDX-STL-2026118 · 61 lines imported by Tariq Mehmood", href: "/settlements", at: "2026-11-29T09:12:40+05:00", read: true });
+  seed.push({ priority: "Low", category: "Team", title: "Invitation pending", body: "faisal@demo.pk has not accepted the invite yet", href: "/team", at: "2026-11-27T11:00:00+05:00", read: true });
+  seed.reverse().forEach(pushNotif);
+})();
+
+function pkrS(n: number) { return `PKR ${n.toLocaleString("en-PK", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`; }
+function notifications(): Notification[] { return notifs; }
+
 // ---------- router ----------
-export function handle(method: string, url: string, body: any, token?: string): MockResponse {
+function route(method: string, url: string, body: any, token?: string): MockResponse {
   const u = new URL(url, "http://mock"); const path = u.pathname.replace(/^\/api\/v1/, ""); const q = u.searchParams;
   const seg = path.split("/").filter(Boolean);
 
@@ -183,7 +204,16 @@ export function handle(method: string, url: string, body: any, token?: string): 
 
   if (method === "GET" && path === "/dashboard/summary") return ok(dashboard(q));
   if (method === "GET" && path === "/notifications") return ok(notifications());
-  if (method === "POST" && path === "/notifications/read") { notifications().forEach(n => db.readNotifications.add(n.id)); return ok({ ok: true }); }
+  if (method === "POST" && path === "/notifications/read") { const ids: string[] | undefined = body?.ids; notifs.forEach(n => { if (!ids || ids.includes(n.id)) n.read = true; }); saveNotifs(); return ok({ ok: true }); }
+  if (method === "POST" && path === "/notifications/test") {
+    const p = (["Critical", "High", "Medium", "Low"] as Priority[]).includes(body?.priority) ? body.priority as Priority : "Medium";
+    const sample: Record<Priority, [string, string, NotificationCategory, string]> = {
+      Critical: ["Duplicate settlement charge", "Test alert · SWX7349921 charged twice · PKR 3,150 at risk", "Discrepancy", "/discrepancies"],
+      High: ["Settlement overdue", "Test alert · 4 delivered orders not remitted after the 10-day SLA", "Settlement", "/settlements"],
+      Medium: ["Weight billing variance", "Test alert · billed 2.0 kg vs declared 1.2 kg on ZL-10501", "Discrepancy", "/discrepancies"],
+      Low: ["Settlement batch received", "Test alert · MTP-STL-2026120 imported, 38 lines", "Settlement", "/settlements"] };
+    const [title, b2, category, href] = sample[p]; pushNotif({ priority: p, title, body: b2, category, href }); return ok({ ok: true }, 201);
+  }
 
   // Orders
   if (seg[0] === "orders") {
@@ -351,3 +381,165 @@ export function handle(method: string, url: string, body: any, token?: string): 
 
   return err(404, "NOT_FOUND", `No route for ${method} ${path}.`);
 }
+
+// ======================================================================
+// Audit trail (mock of the append-only audit_log table, ARCHITECTURE.md §8E)
+// Every state-changing request, every sign-in / sign-out / failed sign-in and
+// every permission denial is recorded. Entries are never edited or deleted.
+// ======================================================================
+const AUDIT_KEY = "mlg_audit_v1";
+const audit: AuditEntry[] = (() => { try { const raw = localStorage.getItem(AUDIT_KEY); return raw ? (JSON.parse(raw) as AuditEntry[]) : []; } catch { return []; } })();
+const seeded = audit.length > 0;
+// Demo persistence: the trail survives page reloads in this browser (append-only; there is no delete API).
+const saveAudit = () => { try { localStorage.setItem(AUDIT_KEY, JSON.stringify(audit.slice(0, 1000))); } catch { /* storage unavailable */ } };
+const IPS = ["39.45.112.18", "182.185.20.7", "111.68.99.140", "103.255.4.61"];
+const ipOf = (email: string) => IPS[[...email].reduce((s, c) => s + c.charCodeAt(0), 0) % IPS.length];
+const rid = () => `req_${Math.random().toString(36).slice(2, 10)}`;
+
+function pushAudit(e: Omit<AuditEntry, "id" | "ip" | "requestId"> & { ip?: string; requestId?: string }) {
+  audit.unshift({ ...e, id: `aud_${(audit.length + 1).toString().padStart(5, "0")}`, ip: e.ip ?? ipOf(e.actorEmail), requestId: e.requestId ?? rid() });
+  saveAudit();
+  if (liveAlerts) alertFromAudit(audit[0]);
+}
+let liveAlerts = false;
+/** Turns live audit events into prioritised notifications. */
+function alertFromAudit(e: AuditEntry) {
+  if (e.action === "Failed sign-in") {
+    const recent = audit.filter(a => a.action === "Failed sign-in" && a.target === e.target && Date.now() - Date.parse(a.at) < 10 * 60_000).length;
+    pushNotif({ priority: recent >= 3 ? "Critical" : "High", category: "Security", title: recent >= 3 ? "Possible brute-force sign-in" : "Failed sign-in attempt", body: `${recent} failed attempt${recent > 1 ? "s" : ""} for ${e.target} in the last 10 minutes`, href: "/audit" });
+  } else if (e.outcome === "Denied") {
+    pushNotif({ priority: "Medium", category: "Security", title: "Blocked action", body: `${e.actor} (${e.role}) tried ${e.target}`, href: "/audit" });
+  } else if (e.outcome === "Success" && e.action === "Imported settlement batch") {
+    pushNotif({ priority: "Low", category: "Settlement", title: "Settlement batch imported", body: `${e.target} · ${e.details || "imported"} by ${e.actor}`, href: "/settlements" });
+  } else if (e.outcome === "Success" && e.action === "Ran reconciliation") {
+    const open = db.results.filter(r => r.status === "Open" && !["MATCHED", "PENDING"].includes(r.type));
+    const hi = open.filter(r => r.severity === "High").length;
+    pushNotif({ priority: hi ? "High" : open.length ? "Medium" : "Low", category: "Reconciliation", title: "Reconciliation complete", body: `${open.length} open exceptions · ${hi} high severity`, href: "/reconciliation" });
+  } else if (e.outcome === "Success" && e.action.startsWith("Wrote off")) {
+    pushNotif({ priority: "Medium", category: "Discrepancy", title: "Write-off recorded", body: `${e.target} · by ${e.actor}`, href: "/discrepancies" });
+  } else if (e.outcome === "Success" && e.action === "Marked recovered") {
+    pushNotif({ priority: "Low", category: "Discrepancy", title: "Money recovered", body: `${e.target} · ${e.details}`, href: "/discrepancies" });
+  } else if (e.outcome === "Success" && (e.action === "Changed role" || e.action === "Changed user status")) {
+    pushNotif({ priority: "Medium", category: "Team", title: e.action, body: `${e.target} · by ${e.actor}`, href: "/team" });
+  }
+}
+
+// Seed history (DEMONSTRATION data) so the trail is meaningful on first load.
+if (!seeded) (() => {
+  const by = (role: string) => db.users.find(u => u.role === role && u.status === "Active");
+  type Row = [string, string, AuditCategory, string, string, string, AuditOutcome?, { field: string; from: string; to: string }[]?];
+  const rows: Row[] = [
+    ["2026-11-02T09:02:11", "admin", "Auth", "Signed in", "Session", "Password sign-in · keep me signed in (8 h)"],
+    ["2026-11-02T09:05:40", "admin", "Business", "Updated business settings", "Zarqa Living (Demo)", "Reconciliation tolerance changed", "Success", [{ field: "tolerance", from: "10", to: "5" }]],
+    ["2026-11-02T09:09:03", "admin", "Couriers", "Added rate-card version", "SwiftEx Logistics", "COD fee 2% · RTO PKR 100 · effective 2026-11-01"],
+    ["2026-11-03T10:14:22", "ops", "Auth", "Signed in", "Session", "Password sign-in (30 min session)"],
+    ["2026-11-03T10:21:57", "ops", "Orders", "Imported orders", "orders_nov_w1.csv", "212 rows accepted · 3 rejected (missing tracking no.)"],
+    ["2026-11-03T10:26:31", "ops", "Settlements", "Imported settlement batch", "SWX-STL-2026041", "94 lines · PKR 284,310 net"],
+    ["2026-11-03T10:27:02", "ops", "Reconciliation", "Ran reconciliation", "November 2026", "176 matched · 18 exceptions"],
+    ["2026-11-05T15:40:18", "viewer", "Security", "Access denied", "POST /expenses", "Viewer role cannot create expenses", "Denied"],
+    ["2026-11-08T08:59:47", "anon:admin@demo.pk", "Auth", "Failed sign-in", "admin@demo.pk", "Incorrect password", "Failed"],
+    ["2026-11-08T09:00:12", "admin", "Auth", "Signed in", "Session", "Password sign-in (30 min session)"],
+    ["2026-11-08T09:03:55", "admin", "Users", "Invited user", "faisal@demo.pk", "Role: ops"],
+    ["2026-11-10T11:12:09", "finance", "Auth", "Signed in", "Session", "Password sign-in (30 min session)"],
+    ["2026-11-10T11:30:44", "finance", "Discrepancies", "Raised dispute", "ZL-10443", "Amount PKR 5,579.4 · ticket #4471"],
+    ["2026-11-10T11:36:20", "finance", "Expenses", "Added expense", "Packaging", "PKR 18,500 · corrugated boxes (Nov)"],
+    ["2026-11-14T16:02:33", "ops", "Discrepancies", "Added note", "ZL-10459", "Checking weight slip photos."],
+    ["2026-11-17T12:45:10", "admin", "Users", "Changed role", "Tariq Mehmood", "", "Success", [{ field: "role", from: "viewer", to: "ops" }]],
+    ["2026-11-17T12:46:02", "admin", "Couriers", "Edited courier", "Metro Parcel", "", "Success", [{ field: "slaDays", from: "7", to: "5" }]],
+    ["2026-11-20T09:31:16", "ops", "Security", "Access denied", "PATCH /business", "Only Admin can change business settings", "Denied"],
+    ["2026-11-21T14:18:05", "viewer", "Auth", "Signed in", "Session", "Password sign-in (30 min session)"],
+    ["2026-11-21T14:40:52", "viewer", "Auth", "Signed out", "Session", "Manual sign-out"],
+    ["2026-11-24T10:15:00", "finance", "Discrepancies", "Marked recovered", "ZL-10492", "Amount PKR 1,973.8 · credited in IDX-STL-2026112"],
+    ["2026-11-24T10:22:41", "admin", "Discrepancies", "Wrote off / approved write-off", "ZL-10381", "Amount PKR 640 · courier rejected claim, below materiality"],
+    ["2026-11-27T17:05:12", "anon:unknown@zarqa.pk", "Auth", "Failed sign-in", "unknown@zarqa.pk", "No such account", "Failed"],
+    ["2026-11-29T09:12:30", "ops", "Settlements", "Imported settlement batch", "IDX-STL-2026118", "61 lines · duplicate tracking IDX7341554 flagged"],
+    ["2026-11-29T09:14:02", "ops", "Reconciliation", "Ran reconciliation", "November 2026", "Re-run after new batch"],
+    ["2026-11-30T18:20:44", "finance", "Auth", "Signed out", "Session", "Session expired"],
+  ];
+  for (const [at, who, category, action, target, details, outcome = "Success", changes] of rows) {
+    const u = who.startsWith("anon:") ? undefined : by(who);
+    const email = u?.email ?? who.slice(5);
+    const denied = action === "Access denied" ? target.split(" ") : null;
+    pushAudit({ at: at + "+05:00", actor: u?.name ?? (db.users.find(x => x.email === email)?.name ?? "Unknown user"), actorEmail: email, role: u?.role ?? db.users.find(x => x.email === email)?.role ?? "unknown",
+      category, action, target, details, outcome, method: denied ? denied[0] : category === "Auth" ? "POST" : "—", path: denied ? denied[1] : category === "Auth" ? (action === "Signed out" ? "/auth/logout" : "/auth/login") : "—", changes });
+  }
+})();
+
+const CAT_BY_SEG: Record<string, AuditCategory> = { users: "Users", business: "Business", couriers: "Couriers", orders: "Orders", shipments: "Orders", settlements: "Settlements", reconciliations: "Reconciliation", discrepancies: "Discrepancies", expenses: "Expenses", periods: "Reconciliation" };
+const fmtV = (v: unknown) => v === undefined || v === null || v === "" ? "—" : typeof v === "number" ? v.toLocaleString("en-PK") : String(v);
+
+function describe(method: string, path: string, body: any, res: MockResponse, before: Record<string, unknown> | null) {
+  const seg = path.split("/").filter(Boolean); const b = body ?? {}; const out = res.body as any;
+  const category: AuditCategory = CAT_BY_SEG[seg[0]] ?? "Business";
+  let action = `${method} ${path}`, target = seg[1] ?? seg[0] ?? "—", details = "";
+  const changes = before ? Object.keys(b).filter(k => !["action", "note", "amount"].includes(k) && k in before && String(before[k] ?? "") !== String(b[k] ?? "")).map(k => ({ field: k, from: fmtV(before[k]), to: fmtV(b[k]) })) : [];
+  switch (seg[0]) {
+    case "users":
+      if (seg[1] === "invite") { action = "Invited user"; target = String(b.email); details = `Role: ${b.role}`; }
+      else { action = changes.some(c => c.field === "role") ? "Changed role" : changes.some(c => c.field === "status") ? "Changed user status" : "Updated user"; target = String(before?.name ?? seg[1]); }
+      break;
+    case "business": action = "Updated business settings"; target = String(b.name ?? "Business"); break;
+    case "couriers": action = seg[2] === "rate-cards" ? "Added rate-card version" : method === "POST" ? "Added courier" : "Edited courier"; target = String(b.name ?? before?.name ?? out?.name ?? seg[1]); break;
+    case "orders": case "settlements":
+      action = seg[0] === "orders" ? "Imported orders" : "Imported settlement batch"; target = String(b.fileName ?? b.ref ?? out?.ref ?? "upload");
+      details = out && out.accepted !== undefined ? `${Array.isArray(out.accepted) ? out.accepted.length : out.accepted} rows accepted · ${Array.isArray(out.rejected) ? out.rejected.length : out.rejected ?? 0} rejected` : "";
+      break;
+    case "reconciliations": action = "Ran reconciliation"; target = "Current period"; break;
+    case "discrepancies": {
+      const a = String(seg[2] ?? b.action ?? "");
+      const map: Record<string, string> = { dispute: "Raised dispute", recover: "Marked recovered", "write-off": "Wrote off / approved write-off", writeoff: "Wrote off / approved write-off", note: "Added note", accept: "Accepted variance", escalate: "Escalated to Finance", review: "Started review" };
+      action = map[a] ?? `Updated discrepancy (${a || "edit"})`; target = String(before?.orderNo ?? before?.tracking ?? seg[1]);
+      details = [b.amount ? `Amount PKR ${Number(b.amount).toLocaleString("en-PK")}` : "", b.note ?? ""].filter(Boolean).join(" · ");
+      break;
+    }
+    case "expenses": action = "Added expense"; target = String(b.category ?? "Expense"); details = `PKR ${Number(b.amount ?? 0).toLocaleString("en-PK")}${b.description ? " · " + b.description : ""}`; break;
+  }
+  return { category, action, target, details, changes: changes.length ? changes : undefined };
+}
+
+function snapshot(method: string, path: string): Record<string, unknown> | null {
+  if (method !== "PATCH" && method !== "POST") return null;
+  const seg = path.split("/").filter(Boolean);
+  if (seg[0] === "users" && seg[1] && seg[1] !== "invite") { const u = db.users.find(x => x.id === seg[1]); return u ? { ...u } : null; }
+  if (seg[0] === "business") return { ...db.business };
+  if (seg[0] === "couriers" && seg[1] && !seg[2]) { const c = db.couriers.find(x => x.id === seg[1]); return c ? { ...c } : null; }
+  if (seg[0] === "discrepancies" && seg[1]) { const r = db.results.find(x => x.id === seg[1]); if (!r) return null; const o = db.orders.find(x => x.id === r.orderId); return { orderNo: o?.orderNo, tracking: r.tracking }; }
+  return null;
+}
+
+/** Public entry point: routes the request, then appends to the audit trail. */
+export function handle(method: string, url: string, body: any, token?: string): MockResponse {
+  const path = new URL(url, "http://mock").pathname.replace(/^\/api\/v1/, "");
+  const [kind, uid] = (token ?? "").split(".");
+  const actor = kind === "demo" ? db.users.find(u => u.id === uid) : undefined;
+  const now = new Date().toISOString();
+
+  if (method === "GET" && path === "/audit-log") {
+    const me = auth(token); if ("status" in me && "body" in me) return me as MockResponse;
+    const d = allow(me as User, ["admin", "finance"]);
+    if (d) { const u = me as User; pushAudit({ at: now, actor: u.name, actorEmail: u.email, role: u.role, category: "Security", action: "Access denied", target: "GET /audit-log", details: "Audit log is restricted to Admin and Finance", outcome: "Denied", method, path }); return d; }
+    return ok(audit);
+  }
+
+  const before = snapshot(method, path);
+  const res = route(method, url, body, token);
+  const requestId = (res.body as any)?.error?.requestId;
+
+  if (path === "/auth/login") {
+    const email = String(body?.email ?? "").trim(); const u = db.users.find(x => x.email.toLowerCase() === email.toLowerCase());
+    if (res.status === 200 && u) pushAudit({ at: now, actor: u.name, actorEmail: u.email, role: u.role, category: "Auth", action: "Signed in", target: "Session", details: body?.remember ? "Password sign-in · keep me signed in (8 h)" : "Password sign-in (30 min session)", outcome: "Success", method, path });
+    else pushAudit({ at: now, actor: u?.name ?? "Unknown user", actorEmail: email || "—", role: u?.role ?? "unknown", category: "Auth", action: "Failed sign-in", target: email || "—", details: u ? "Incorrect password" : "No such account", outcome: "Failed", method, path, requestId });
+    return res;
+  }
+  if (!actor) return res;
+  if (path === "/auth/logout") { pushAudit({ at: now, actor: actor.name, actorEmail: actor.email, role: actor.role, category: "Auth", action: "Signed out", target: "Session", details: "Manual sign-out", outcome: "Success", method, path }); return res; }
+  if (res.status === 403) { pushAudit({ at: now, actor: actor.name, actorEmail: actor.email, role: actor.role, category: "Security", action: "Access denied", target: `${method} ${path}`, details: (res.body as any)?.error?.message ?? "Forbidden", outcome: "Denied", method, path, requestId }); return res; }
+  if (method === "GET" || path.startsWith("/notifications") || path.startsWith("/auth/")) return res;
+
+  const d = describe(method, path, body, res, before);
+  const failed = res.status >= 400;
+  pushAudit({ at: now, actor: actor.name, actorEmail: actor.email, role: actor.role, ...d, details: failed ? `Rejected: ${(res.body as any)?.error?.message ?? res.status}` : d.details, outcome: failed ? "Failed" : "Success", method, path, requestId });
+  return res;
+}
+
+liveAlerts = true;

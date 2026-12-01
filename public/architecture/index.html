@@ -2,12 +2,13 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>System Architecture</title>
-<meta name="description" content="Architecture, security boundaries and freemium stack for the COD Reconciliation & Margin Leak Guard Portal.">
+<meta name="description" content="Architecture, security boundaries and freemium stack for MarginX, the COD Reconciliation & Margin Leak Guard Portal.">
+<link rel="icon" type="image/png" href="../favicon.png">
 <link rel="stylesheet" href="../assets/styles.css">
 </head><body>
 <header class="topbar">
   <div class="wrap">
-    <a class="logo" href="../"><i>₨</i>Margin Leak Guard</a>
+    <a class="logo" href="/dashboard"><img src="../brand/marginx-wordmark.png" height="28" alt="MarginX"></a>
     <nav class="nav"><a class="hide-sm" href="../">Overview</a><a class="active" href="./">Architecture</a></nav>
   </div>
   <div class="subnav"><div class="wrap">
@@ -35,7 +36,7 @@
 <section class="section" id="stack">
   <div class="section-head"><div><h2>Technology stack</h2><p>One recommended stack, chosen for free tiers and minimal moving parts.</p></div></div>
   <div class="grid g4">
-    <div class="card"><div class="ic">⚛️</div><h3>Next.js 15 + TypeScript</h3><p>UI, protected routes, and the REST API through Route Handlers.</p><ul><li>Tailwind CSS</li><li>Zod shared validation</li></ul></div>
+    <div class="card"><div class="ic">⚛️</div><h3>Next.js 15 + TypeScript</h3><p>UI, protected routes, and the REST API through Route Handlers.</p><ul><li>Custom CSS design system</li><li>Zod shared validation</li></ul></div>
     <div class="card"><div class="ic">▲</div><h3>Vercel Hobby</h3><p>CDN, serverless functions, preview deploy for every PR.</p><ul><li>Holds server secrets</li><li>Non-commercial tier</li></ul></div>
     <div class="card"><div class="ic">🐘</div><h3>Supabase Postgres</h3><p>Data, RLS policies, and the reconciliation engine as a SQL function.</p><ul><li>numeric(14,2) money</li><li>Audit triggers</li></ul></div>
     <div class="card"><div class="ic">🔐</div><h3>Supabase Auth</h3><p>Email/password, JWT with <code>business_id</code> + <code>role</code> claims.</p><ul><li>httpOnly cookies</li><li>Refresh-token rotation</li></ul></div>

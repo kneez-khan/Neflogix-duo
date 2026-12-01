@@ -1,4 +1,6 @@
-# COD Reconciliation & Margin Leak Guard Portal
+# MarginX — COD Reconciliation & Margin Leak Guard Portal
+
+<p align="center"><img src="public/brand/marginx-logo.png" alt="MarginX" width="360"></p>
 
 > **Phase 1 — Problem & Scope.** This document defines the business problem, scope, rules and acceptance criteria. No code, UI or database is built in this phase.
 

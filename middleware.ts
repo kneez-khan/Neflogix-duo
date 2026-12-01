@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
  * (components/RouteGuard) and — authoritatively — on the API (ARCHITECTURE.md §7).
  * NOTE: the presence cookie is not a credential; it carries no token.
  */
-const PROTECTED = ["/dashboard", "/orders", "/couriers", "/settlements", "/reconciliation", "/returns", "/expenses", "/profit", "/discrepancies", "/reports", "/team", "/settings", "/unauthorized"];
+const PROTECTED = ["/dashboard", "/orders", "/couriers", "/settlements", "/reconciliation", "/returns", "/expenses", "/profit", "/discrepancies", "/reports", "/team", "/audit", "/settings", "/unauthorized"];
 
 export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

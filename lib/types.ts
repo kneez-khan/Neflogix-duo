@@ -78,10 +78,22 @@ export interface Business {
   tolerance: number; slaDays: number; writeOffLimit: number;
 }
 
-export interface Notification { id: string; title: string; body: string; at: string; read: boolean; href: string; severity: Severity; }
+export type Priority = "Critical" | "High" | "Medium" | "Low";
+export type NotificationCategory = "Discrepancy" | "Settlement" | "Security" | "Reconciliation" | "Team" | "System";
+export interface Notification { id: string; title: string; body: string; at: string; read: boolean; href: string; severity: Severity; priority: Priority; category: NotificationCategory; }
 
 export interface Session {
   token: string; expiresAt: number;
   user: { id: string; name: string; email: string; role: Role };
   business: { id: string; name: string };
+}
+
+export type AuditCategory = "Auth" | "Users" | "Business" | "Couriers" | "Orders" | "Settlements" | "Reconciliation" | "Discrepancies" | "Expenses" | "Security";
+export type AuditOutcome = "Success" | "Denied" | "Failed";
+export interface AuditEntry {
+  id: string; at: string;
+  actor: string; actorEmail: string; role: Role | "unknown";
+  category: AuditCategory; action: string; target: string; details: string;
+  outcome: AuditOutcome; method: string; path: string; ip: string; requestId: string;
+  changes?: { field: string; from: string; to: string }[];
 }

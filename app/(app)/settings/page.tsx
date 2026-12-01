@@ -7,12 +7,14 @@ import { can, ROLE_LABEL } from "@/lib/rbac";
 import { API_BASE_URL, API_MODE, getDemoCondition, setDemoCondition, type DemoCondition } from "@/lib/api/client";
 import { validate, v } from "@/lib/validation";
 import type { Business } from "@/lib/types";
+import { AlertSettings } from "@/components/AlertSettings";
 import { Button, Card, ErrorState, Field, PageHead, Skeleton, Switch, Tabs, useForm } from "@/components/ui";
 
 type Tab = "business" | "account" | "notifications" | "security" | "developer";
 
 export default function SettingsPage() {
   const [tab, setTab] = useState<Tab>("business");
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get("tab") as Tab | null; if (t) setTab(t); }, []);
   return (
     <>
       <PageHead title="Settings" sub="Business profile, your account, notifications and security" />
@@ -102,12 +104,15 @@ function NotificationsTab() {
   useEffect(() => { try { const p = localStorage.getItem("mlg_prefs"); if (p) setPrefs(JSON.parse(p)); } catch { /* ignore */ } }, []);
   const set = (k: string, val: boolean) => { const n = { ...prefs, [k]: val }; setPrefs(n); try { localStorage.setItem("mlg_prefs", JSON.stringify(n)); } catch { /* ignore */ } toast({ kind: "success", title: "Preference saved", body: "Stored in this browser only (demo)." }); };
   return (
+    <div className="stack">
+    <AlertSettings />
     <Card title="Email notifications" sub="Choose which alerts you receive">
       {PREFS.map(p => <div key={p.key} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, padding: "12px 0", borderBottom: "1px solid var(--border)" }}>
         <div><b>{p.label}</b><div className="muted" style={{ fontSize: 13 }}>{p.desc}</div></div>
         <Switch checked={!!prefs[p.key]} onChange={v => set(p.key, v)} label={p.label} />
       </div>)}
     </Card>
+    </div>
   );
 }
 
