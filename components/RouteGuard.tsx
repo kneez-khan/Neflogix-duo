@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useAuth } from "@/lib/auth";
 import { canAccessRoute, homeFor } from "@/lib/rbac";
 import { Skeleton } from "./ui";
+import { PendingApproval } from "./PendingApproval";
 
 /**
  * Client route guards:
@@ -23,6 +24,8 @@ export function RouteGuard({ children }: { children: React.ReactNode }) {
     if (!allowed) router.replace(pathname === "/dashboard" ? homeFor(session.user.role) : `/unauthorized?from=${encodeURIComponent(pathname)}`);
   }, [ready, session, allowed, pathname, router]);
 
+  // A business the Super Admin hasn't approved gets no access to the app (the server enforces this too).
+  if (ready && session && session.user.role !== "superadmin" && session.business.approval && session.business.approval !== "approved") return <PendingApproval />;
   if (!ready || !session || !allowed) return (
     <div style={{ display: "grid", placeItems: "center", minHeight: "100vh" }} aria-busy aria-label="Checking your session">
       <div style={{ width: 240, display: "grid", gap: 10 }}><Skeleton h={14} w="60%" /><Skeleton h={10} /><Skeleton h={10} w="80%" /></div>

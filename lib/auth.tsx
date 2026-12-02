@@ -65,8 +65,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(async (email: string, password: string, remember: boolean) => {
-    const s = await api.post<Session>("/auth/login", { email, password, remember });
-    // Also sync server httpOnly session cookie (for AI Chatbot & server routes)
+    // The server decides (real credentials, Super Admin, business approval). The in-browser demo API is
+    // signed in too so demo pages work; if only the server accepts the credentials, its session is used.
+    let s: Session | null = null; let mockErr: unknown = null;
+    try { s = await api.post<Session>("/auth/login", { email, password, remember }); } catch (e) { mockErr = e; }
     try {
       const res = await fetch("/api/v1/auth/login", {
         method: "POST",
@@ -76,9 +78,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       if (res.ok) {
         const srv = (await res.json()) as Session;
-        if (srv.token) s.token = srv.token;
+        if (!s) { if (srv.user?.role === "superadmin" || (srv.business?.approval && srv.business.approval !== "approved")) s = srv; } // pending screen makes no demo-API calls
+        else { if (srv.token) s.token = srv.token; s.business = { ...s.business, ...srv.business }; if (srv.user?.role === "superadmin") s.user = srv.user; }
+      } else if (res.status === 401 && s && (s.user.role === "superadmin")) {
+        s = null; mockErr = new ApiError("unauthenticated", "Email or password is incorrect.", 401, "INVALID_CREDENTIALS"); // server is authoritative for the Super Admin
       }
-    } catch { /* fallback to mock token */ }
+    } catch { /* server unreachable: fall back to the demo session */ }
+    if (!s) throw mockErr ?? new ApiError("unauthenticated", "Email or password is incorrect.", 401, "INVALID_CREDENTIALS");
     persistSession(s, remember);
     return s;
   }, [persistSession]);
@@ -106,6 +112,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const s = await api.post<Session>("/auth/signup", { id: srvSession?.user.id ?? stableId, ...input });
     if (srvSession?.token) s.token = srvSession.token;
+    if (srvSession?.business) s.business = { ...s.business, ...srvSession.business }; // carries approval: "pending"
     persistSession(s, input.remember);
     return s;
   }, [persistSession]);

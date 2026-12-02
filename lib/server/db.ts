@@ -15,7 +15,7 @@ const DB_PATH = path.join(DATA_DIR, "portal-chat.db");
 
 let _db: DatabaseSync | null = null;
 
-function getDb(): DatabaseSync {
+export function getDb(): DatabaseSync {
   if (_db) return _db;
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   const db = new DatabaseSync(DB_PATH);
@@ -590,6 +590,7 @@ export function registerPortalUser(input: {
   password: string;
   role: StoredPortalUser["role"];
   businessName: string;
+  status?: "Active" | "Invited";
 }): { ok: true; user: StoredPortalUser } | { ok: false; code: "CONFLICT"; message: string } {
   const db = getDb();
   const emailLower = input.email.trim().toLowerCase();
@@ -601,10 +602,11 @@ export function registerPortalUser(input: {
   const now = new Date().toISOString();
   const id = input.id?.trim() || `usr_${crypto.randomBytes(5).toString("hex")}`;
   const passwordHash = hashPassword(input.password);
+  const initialStatus: "Active" | "Invited" = input.status ?? "Invited";
   db.prepare(
     `INSERT INTO portal_users (id, name, email, password_hash, role, business_name, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, 'Active', ?, ?)`
-  ).run(id, input.name.trim(), emailLower, passwordHash, input.role, input.businessName.trim() || "Zarqa Living", now, now);
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, input.name.trim(), emailLower, passwordHash, input.role, input.businessName.trim() || "Zarqa Living", initialStatus, now, now);
 
   return {
     ok: true,
@@ -614,8 +616,25 @@ export function registerPortalUser(input: {
       email: emailLower,
       role: input.role,
       businessName: input.businessName.trim() || "Zarqa Living",
-      status: "Active",
+      status: initialStatus,
     },
+  };
+}
+
+/** Activate a pending team member after approval by an Admin of the same business. */
+export function approvePortalUser(userId: string, businessName: string): StoredPortalUser | null {
+  const db = getDb();
+  const row = db.prepare(
+    "SELECT id, name, email, role, business_name, courier_id, status FROM portal_users WHERE id = ? AND lower(business_name) = lower(?)"
+  ).get(userId, businessName.trim()) as Record<string, unknown> | undefined;
+  if (!row || row.status !== "Invited") return null;
+
+  const now = new Date().toISOString();
+  db.prepare("UPDATE portal_users SET status = 'Active', updated_at = ? WHERE id = ?").run(now, userId);
+  return {
+    id: String(row.id), name: String(row.name), email: String(row.email),
+    role: row.role as StoredPortalUser["role"], businessName: String(row.business_name),
+    courierId: row.courier_id ? String(row.courier_id) : undefined, status: "Active",
   };
 }
 

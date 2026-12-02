@@ -5,11 +5,12 @@
 <meta name="description" content="Architecture, security boundaries and freemium stack for MarginX, the COD Reconciliation & Margin Leak Guard Portal.">
 <link rel="icon" type="image/png" href="../favicon.png">
 <link rel="stylesheet" href="../assets/styles.css">
+<script>(function(){try{var t=localStorage.getItem("mlg_theme");if(t==="dark"||t==="light"){document.documentElement.setAttribute("data-theme",t)}else if(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches){document.documentElement.setAttribute("data-theme","dark")}}catch(e){}})();</script>
 </head><body>
 <header class="topbar">
   <div class="wrap">
     <a class="logo" href="/dashboard"><img src="../brand/marginx-wordmark.png" height="28" alt="MarginX"></a>
-    <nav class="nav"><a class="hide-sm" href="../">Overview</a><a class="active" href="./">Architecture</a></nav>
+    <nav class="nav"><a class="hide-sm" href="../">Overview</a><a class="active" href="./">Architecture</a><button type="button" class="theme-btn" id="archThemeBtn" aria-label="Toggle color theme">Theme</button></nav>
   </div>
   <div class="subnav"><div class="wrap">
     <a href="#overview">Overview</a><a href="#stack">Stack</a><a href="#diagram">System diagram</a><a href="#api">API map</a>
@@ -267,5 +268,6 @@ function render(f){let h="",last="";for(const[g,m,p,u,a,r,v]of api){if(f&&g!==f)
  h+=`<tr><td><span class="m ${m}">${m}</span></td><td><code>/api/v1${esc(p)}</code></td><td>${esc(u)}</td><td>${a==="Public"?'<span class="badge b-muted">Public</span>':'<span class="badge b-info">Session</span>'}</td><td>${esc(roles)}</td><td>${esc(v)}</td><td><span class="badge b-plan">Planned</span></td></tr>`}
  body.innerHTML=h}
 sel.addEventListener("change",e=>render(e.target.value));render("");
+(function(){const btn=document.getElementById("archThemeBtn");if(!btn)return;const sync=()=>{const cur=document.documentElement.getAttribute("data-theme")==="dark"?"dark":"light";btn.textContent=cur==="dark"?"☀️ Light":"🌙 Dark";btn.setAttribute("aria-pressed",String(cur==="dark"))};btn.addEventListener("click",()=>{const next=document.documentElement.getAttribute("data-theme")==="dark"?"light":"dark";document.documentElement.setAttribute("data-theme",next);try{localStorage.setItem("mlg_theme",next)}catch(e){}sync()});sync()})();
 </script>
 </body></html>

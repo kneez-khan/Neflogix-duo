@@ -140,6 +140,8 @@ export function buildDataset() {
     { id: "u5", name: "Faisal Noor", email: "faisal@demo.pk", role: "ops", status: "Invited", lastActive: "—" },
     { id: "u6", name: "Kashif Ali", email: "warehouse@demo.pk", role: "warehouse", status: "Active", lastActive: "2026-11-30" },
     { id: "u7", name: "Waqas Javed", email: "courier@demo.pk", role: "courier", status: "Active", lastActive: "2026-11-30", courierId: "c1" },
+    // The single platform Super Admin (not a member of the demo business; hidden from its team list).
+    { id: "u0", name: "Platform Super Admin", email: "superadmin@demo.pk", role: "superadmin", status: "Active", lastActive: "—" },
   ];
 
   return { orders, batches, expenses, users, anomalyLog };

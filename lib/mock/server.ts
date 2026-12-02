@@ -89,7 +89,7 @@ function auth(token?: string): User | MockResponse {
     return err(401, "SESSION_EXPIRED", "Your session has expired. Please sign in again.");
   return u;
 }
-const allow = (u: User, roles: Role[]) => roles.includes(u.role) ? null : err(403, "FORBIDDEN", "Your role does not have permission for this action.");
+const allow = (u: User, roles: Role[]) => roles.includes(u.role) || u.role === "superadmin" ? null : err(403, "FORBIDDEN", "Your role does not have permission for this action.");
 
 function orderView(o: Order) {
   const c = courierOf(o.courierId);
@@ -575,14 +575,15 @@ function route(method: string, url: string, body: any, token?: string): MockResp
   // Users
   if (seg[0] === "users") {
     const d = allow(user, ["admin"]); if (d) return d;
-    if (method === "GET") return ok(db.users);
+    if (method === "GET") return ok(db.users.filter(x => x.role !== "superadmin"));
+    if (body?.role === "superadmin" || db.users.find(x => x.id === seg[1])?.role === "superadmin") return err(403, "FORBIDDEN", "There is exactly one Super Admin; it can't be assigned or edited here.");
     if (method === "POST" && seg[1] === "invite") {
       if (db.users.some(x => x.email.toLowerCase() === String(body?.email).toLowerCase())) return err(409, "CONFLICT", "This email already belongs to a team member.", { email: "Already invited." });
       if (body?.role === "courier" && !db.couriers.some(c => c.id === body?.courierId)) return err(400, "VALIDATION_ERROR", "Courier Staff must belong to a courier company.", { courierId: "Select a courier." });
-      // With a temporary password the account is active immediately (admin-created login).
+      // A temporary password alone is not enough: the Business Admin must approve the account.
       const pw = String(body?.password ?? "");
       if (pw && (pw.length < 8 || !/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/[0-9]/.test(pw))) return err(400, "VALIDATION_ERROR", "Password is too weak.", { password: "8+ characters with upper, lower and a number." });
-      const nu: User = { id: String(body?.id ?? "").trim() || `u${Date.now()}`, name: body.name, email: String(body.email).trim().toLowerCase(), role: body.role, status: pw ? "Active" : "Invited", lastActive: "—", courierId: body.role === "courier" ? body.courierId : undefined };
+      const nu: User = { id: String(body?.id ?? "").trim() || `u${Date.now()}`, name: body.name, email: String(body.email).trim().toLowerCase(), role: body.role, status: "Invited", lastActive: "—", courierId: body.role === "courier" ? body.courierId : undefined };
       db.users.push(nu);
       if (pw) { const list = readRegUsers(); list.push({ user: nu, password: pw, businessName: db.business.name }); saveRegUsers(list); }
       return ok(nu, 201);

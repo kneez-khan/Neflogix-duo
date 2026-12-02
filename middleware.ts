@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { refreshSupabaseSession } from "@/lib/supabase/middleware";
 
-const PROTECTED = ["/dashboard", "/orders", "/couriers", "/settlements", "/reconciliation", "/returns", "/expenses", "/profit", "/discrepancies", "/reports", "/team", "/audit", "/settings", "/unauthorized", "/scanproof", "/integrations"];
+const PROTECTED = ["/dashboard", "/orders", "/couriers", "/settlements", "/reconciliation", "/returns", "/expenses", "/profit", "/discrepancies", "/reports", "/team", "/audit", "/settings", "/unauthorized", "/scanproof", "/integrations", "/platform"];
 
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

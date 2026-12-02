@@ -10,7 +10,7 @@ import type { Role, User } from "@/lib/types";
 import { Badge, Button, Card, DataTable, DemoNote, EmptyState, ErrorState, Field, Modal, PageHead, StatusBadge, TableSkeleton, useForm, type Column } from "@/components/ui";
 
 const ROLES: Role[] = ["admin", "finance", "ops", "viewer", "warehouse", "courier"];
-const ROLE_TONE: Record<Role, string> = { admin: "accent", finance: "violet", ops: "info", viewer: "", warehouse: "warn", courier: "pos" };
+const ROLE_TONE: Record<Role, string> = { admin: "accent", finance: "violet", ops: "info", viewer: "", warehouse: "warn", courier: "pos", superadmin: "neg" };
 // README §4 permission matrix
 const MATRIX: [string, Role[]][] = [
   ["Manage users & roles", ["admin"]], ["Configure couriers & rate cards", ["admin", "finance"]],
@@ -40,7 +40,10 @@ export default function TeamPage() {
     { key: "role", header: "Role", sort: u => u.role, render: u => <><Badge tone={ROLE_TONE[u.role]}>{ROLE_LABEL[u.role]}</Badge>{u.courierId && <div className="sub">{couriers.data?.find(c => c.id === u.courierId)?.name ?? u.courierId}</div>}</> },
     { key: "status", header: "Status", sort: u => u.status, render: u => <StatusBadge s={u.status} /> },
     { key: "last", header: "Last active", hideSm: true, sort: u => u.lastActive, render: u => date(u.lastActive) },
-    { key: "act", header: "", align: "right", render: u => <Button size="sm" onClick={e => { e.stopPropagation(); setEdit(u); }}>Edit role</Button> },
+    { key: "act", header: "", align: "right", render: u => <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+      {u.status === "Invited" && session?.user.role === "admin" && <ApproveMember user={u} onDone={retry} />}
+      <Button size="sm" onClick={e => { e.stopPropagation(); setEdit(u); }}>Edit role</Button>
+    </div> },
   ];
 
   return (
@@ -89,16 +92,16 @@ function InviteModal({ onClose }: { onClose: () => void }) {
     if (r.ok) setCreated({ email: values.email, password: values.password }); else setErrors(r.error.fields);
   }
   return (
-    created ? <Modal title="Account created" sub="Share these sign-in details with the member over a private channel." onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+    created ? <Modal title="Account awaiting approval" sub="Share these sign-in details privately, then approve the member from the Team list to activate access." onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
       <div style={{ display: "grid", gap: 12 }}>
         <dl className="dl"><dt>Email</dt><dd className="mono">{created.email}</dd><dt>Temporary password</dt><dd className="mono">{created.password}</dd></dl>
         <Button size="sm" onClick={() => navigator.clipboard?.writeText(`MarginX sign-in
 Email: ${created.email}
 Temporary password: ${created.password}`)}>Copy sign-in details</Button>
-        <div className="alert warn"><span>This password is shown only now. Ask the member to change it after their first sign-in (Settings → Account).</span></div>
+        <div className="alert warn"><span>This password is shown only now. The member cannot sign in until a Business Admin approves their account.</span></div>
       </div>
     </Modal> :
-    <Modal title="Add team member" sub="Only Admins can create logins. The account is active immediately." onClose={onClose}
+    <Modal title="Add team member" sub="Only Admins can create logins. Approve the account before the member can sign in." onClose={onClose}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form="inv" loading={busy}>Create account</Button></>}>
       <form id="inv" onSubmit={submit} noValidate style={{ display: "grid", gap: 16 }}>
         <Field label="Full name" htmlFor="name" error={errors.name}><input className="input" {...bind("name")} /></Field>
@@ -111,6 +114,22 @@ Temporary password: ${created.password}`)}>Copy sign-in details</Button>
       </form>
     </Modal>
   );
+}
+
+function ApproveMember({ user, onDone }: { user: User; onDone: () => void }) {
+  const { run, busy } = useMutation();
+  async function approve(e: React.MouseEvent) {
+    e.stopPropagation();
+    const raw = sessionStorage.getItem("mlg_session") ?? localStorage.getItem("mlg_session");
+    const token = raw ? (JSON.parse(raw) as { token?: string }).token : undefined;
+    const response = await fetch(`/api/v1/users/${encodeURIComponent(user.id)}/approval`, {
+      method: "POST", credentials: "include", headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }).catch(() => null);
+    if (response && !response.ok && response.status !== 404) return;
+    const result = await run("PATCH", `/users/${user.id}`, { status: "Active" }, `${user.name} approved and activated`);
+    if (result.ok) onDone();
+  }
+  return <Button size="sm" variant="primary" loading={busy} onClick={approve}>Approve</Button>;
 }
 
 function EditRole({ user, onClose }: { user: User; onClose: () => void }) {

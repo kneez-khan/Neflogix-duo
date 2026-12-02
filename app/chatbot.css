@@ -31,7 +31,7 @@
 .cb-mascot { display: block; width: min(280px, 82%); height: auto; margin: 0 auto -4px; user-select: none; pointer-events: none;
   -webkit-mask-image: radial-gradient(closest-side, #000 72%, transparent); mask-image: radial-gradient(closest-side, #000 72%, transparent);
   animation: cb-float 5s ease-in-out infinite; }
-:root[data-theme="dark"] .cb-mascot { filter: drop-shadow(0 8px 24px rgba(109, 92, 255, .25)); }
+:root[data-theme="dark"] .cb-mascot { filter: drop-shadow(0 8px 24px rgba(59, 130, 246, .22)); }
 @keyframes cb-float { 50% { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .cb-mascot { animation: none; } }
 .cb-hello { text-align: center; }

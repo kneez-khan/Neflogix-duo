@@ -8,6 +8,7 @@ import "./scanproof.css";
 import "./topbar.css";
 import "./architect.css";
 import "./pwa-tour.css";
+import "./design.css";
 import { PwaManager } from "@/components/PwaManager";
 import { THEME_BOOT } from "@/lib/theme-boot";
 import { AuthProvider } from "@/lib/auth";

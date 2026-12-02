@@ -4,6 +4,8 @@ import { DEMO_PASSWORD } from "@/lib/mock/data";
 import { upsertExternalPortalUser, verifyPortalUserLogin } from "@/lib/server/db";
 import { apiError, issueSignedToken, SERVER_USERS } from "@/lib/server/security";
 import { checkRequestSize } from "@/lib/server/validation";
+import { approvalOf, platformAudit, SUPER_ADMIN_ID, superAdminConfig } from "@/lib/server/approvals";
+import crypto from "node:crypto";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { Role } from "@/lib/types";
@@ -68,7 +70,7 @@ export async function POST(req: NextRequest) {
           id: sessionUser.id,
           name: sessionUser.name,
           email: sessionUser.email,
-          role: sessionUser.role,
+          role: sessionUser.role as Exclude<Role, "superadmin">, // Supabase roles never include superadmin (filtered above)
           businessName: sessionUser.businessName,
         });
       }
@@ -109,9 +111,20 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // 4. The single platform Super Admin. Its email is reserved: only the configured password signs in.
+  const sa = superAdminConfig();
+  if (sa && email.toLowerCase() === sa.email) {
+    const a = crypto.createHash("sha256").update(password).digest(), b = crypto.createHash("sha256").update(sa.password).digest();
+    sessionUser = crypto.timingSafeEqual(a, b)
+      ? { id: SUPER_ADMIN_ID, name: "Platform Super Admin", email: sa.email, role: "superadmin" as Role, courierId: undefined, businessId: "platform", businessName: "MarginX Platform" }
+      : null;
+    platformAudit(sa.email, sessionUser ? "Super Admin signed in" : "Failed Super Admin sign-in", "Platform", "", (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || null);
+  }
+
   if (!sessionUser) {
     return apiError(401, "INVALID_CREDENTIALS", "Email or password is incorrect.");
   }
+  const approval = approvalOf(sessionUser.id);
 
   const ttlMs = remember ? 8 * 3600_000 : 2 * 3600_000;
   const { token, expiresAt } = issueSignedToken(sessionUser.id, ttlMs);
@@ -126,7 +139,7 @@ export async function POST(req: NextRequest) {
       role: sessionUser.role,
       courierId: sessionUser.courierId,
     },
-    business: { id: sessionUser.businessId, name: sessionUser.businessName },
+    business: { id: sessionUser.businessId, name: approval.businessName ?? sessionUser.businessName, approval: approval.status, approvalReason: approval.reason },
   });
 
   res.cookies.set("mlg_session", token, {

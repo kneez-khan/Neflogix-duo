@@ -1,7 +1,7 @@
 /**
  * Admin-only account creation. Public self-registration is disabled (see /api/v1/auth/signup),
  * so this is the only way a new login is created: an Admin adds the member from Team & Roles
- * with a temporary password and shares it with them.
+ * with a temporary password. The Business Admin must approve the account before it can sign in.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -35,5 +35,5 @@ export async function POST(req: NextRequest) {
   }
   const r = registerPortalUser({ id: p.data.id, name: p.data.name, email: p.data.email, password: p.data.password, role: p.data.role, businessName: getRegisteredUserById(user.id)?.businessName ?? "" });
   if (!r.ok) return apiError(409, "CONFLICT", r.message, { email: "Already registered." });
-  return NextResponse.json({ user: r.user }, { status: 201 });
+  return NextResponse.json({ user: r.user, approval: "pending" }, { status: 201 });
 }

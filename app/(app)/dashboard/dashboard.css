@@ -12,10 +12,10 @@
 .dx-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* attention banner */
-.dx-alert { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--neg) 25%, var(--border)); background: var(--neg-soft); }
-.dx-alert-ic { width: 30px; height: 30px; flex: none; border-radius: 8px; display: grid; place-items: center; background: var(--neg); color: #fff; }
+.dx-alert { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 12px; border-radius: 10px; border: 1px solid var(--border); border-left: 3px solid var(--neg); background: var(--surface); }
+.dx-alert-ic { width: 28px; height: 28px; flex: none; border-radius: 7px; display: grid; place-items: center; background: var(--neg-soft); color: var(--neg); }
 .dx-alert > div { flex: 1; min-width: 0; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; font-size: 13.5px; }
-.dx-alert b { color: var(--neg); } .dx-alert span { color: var(--text-2); }
+.dx-alert b { color: var(--text); } .dx-alert span { color: var(--text-2); }
 
 /* money flow */
 .dx-flow { padding: 0; overflow: hidden; }
@@ -25,7 +25,7 @@
 .dx-op { position: absolute; left: -11px; top: 22px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px;
   color: var(--muted); background: var(--surface); border: 1px solid var(--border); z-index: 1; }
 .dx-step-l { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
-.dx-step-v { margin-top: 8px; font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.dx-step-v { margin-top: 8px; font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .dx-step-v.pos { color: var(--pos); } .dx-step-v.neg { color: var(--neg); }
 .dx-step-s { margin-top: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dx-step-spark { margin-top: 10px; opacity: .9; }

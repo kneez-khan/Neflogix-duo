@@ -24,7 +24,7 @@
 
 /* progress */
 .ih-progress { height: 8px; border-radius: 999px; background: var(--surface-3); overflow: hidden; position: relative; }
-.ih-progress i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: linear-gradient(90deg, var(--accent), #6941c6); transition: width .4s ease; }
+.ih-progress i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: linear-gradient(90deg, var(--ink), var(--accent)); transition: width .4s ease; }
 .ih-progress i.indet { width: 35%; animation: ih-indet 1.2s ease-in-out infinite; }
 @keyframes ih-indet { from { left: -35%; } to { left: 100%; } }
 .ih-jobrow { display: grid; gap: 6px; }

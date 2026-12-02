@@ -5,6 +5,7 @@ import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import type { Role } from "@/lib/types";
 import { getRegisteredUserById } from "./db";
+import { APPROVAL_EXEMPT, approvalOf, SUPER_ADMIN_ID, superAdminEmail } from "./approvals";
 
 export interface AuthUser {
   id: string;
@@ -29,8 +30,10 @@ export const SERVER_USERS: (AuthUser & { status: "Active" | "Invited" | "Deactiv
 ];
 
 export function getServerUserById(userId: string): AuthUser | null {
+  if (userId === SUPER_ADMIN_ID) { const email = superAdminEmail(); return email ? { id: SUPER_ADMIN_ID, name: "Platform Super Admin", email, role: "superadmin" } : null; }
   const reg = getRegisteredUserById(userId);
-  if (reg) {
+  // Pending and deactivated accounts must never receive API rights, even if they hold an old token.
+  if (reg?.status === "Active") {
     return { id: reg.id, name: reg.name, email: reg.email, role: reg.role, courierId: reg.courierId };
   }
   const u = SERVER_USERS.find(x => x.id === userId && x.status === "Active");
@@ -49,6 +52,16 @@ export function issueSignedToken(userId: string, ttlMs: number): { token: string
  * Never trusts raw role/user headers.
  */
 export function authenticateRequest(req: NextRequest): AuthUser | null {
+  const user = authenticateToken(req);
+  if (!user || user.role === "superadmin") return user;
+  // A business that the Super Admin hasn't approved (or has rejected) gets no rights on any data route.
+  const path = req.nextUrl?.pathname ?? "";
+  if (approvalOf(user.id).status !== "approved" && !APPROVAL_EXEMPT.some(p => path.startsWith(p))) return null;
+  return user;
+}
+
+/** Verifies the token only (no approval gate). */
+export function authenticateToken(req: NextRequest): AuthUser | null {
   const authHeader = req.headers.get("authorization");
   const bearer = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
   const cookieToken = req.cookies.get("mlg_session")?.value?.trim() ?? null;
@@ -91,7 +104,7 @@ export function requireAuth(req: NextRequest): { user: AuthUser } | { error: Nex
 }
 
 export function requireRole(user: AuthUser, allowed: Role[]): NextResponse | null {
-  if (!allowed.includes(user.role)) {
+  if (user.role !== "superadmin" && !allowed.includes(user.role)) {
     return apiError(403, "FORBIDDEN", `Role '${user.role}' does not have permission for this action.`);
   }
   return null;

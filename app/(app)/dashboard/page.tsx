@@ -84,7 +84,7 @@ export default function Dashboard() {
       <DemoNote />
 
       {high > 0 && <div className="dx-alert" role="status"><span className="dx-alert-ic"><AlertTriangle size={16} /></span>
-        <div><b>{high} high-severity variance{high > 1 ? "s" : ""} need attention</b><span>Review them before the period is closed.</span></div>
+        <div><b>{high} high-severity variance{high > 1 ? "s need" : " needs"} attention</b><span>Review them before the period is closed.</span></div>
         <Link href="/discrepancies" className="btn sm">Review now <ArrowRight size={14} /></Link></div>}
 
       {/* ---------- Money flow ---------- */}
@@ -96,7 +96,7 @@ export default function Dashboard() {
             <FlowStep op="=" label="COD received" value={pkr(k!.receivedCod, { compact: true })} sub={`${pct(collect)} collected & settled`} spark={rec} t={<Trend v={trend(rec)} />} tone="pos" />
             <FlowStep label="At risk" value={pkr(atRisk, { compact: true })} sub={`${exCount} open exceptions`} spark={gapS} tone="neg" t={<Trend v={trend(gapS)} invert />} />
             <FlowStep label="Net profit" value={showMoney ? pkr(k!.netProfit, { compact: true }) : <span className="dx-locked"><Lock size={16} />Restricted</span>}
-              sub={showMoney ? <>{pct(k!.marginPct)} margin · expenses {pkr(k!.expenses, { compact: true })}</> : "Finance roles only"} tone={showMoney ? (k!.netProfit >= 0 ? "pos" : "neg") : undefined} />
+              sub={showMoney ? `${pct(k!.marginPct)} margin` : "Finance roles only"} tone={showMoney ? (k!.netProfit >= 0 ? "pos" : "neg") : undefined} />
           </div>
           <div className="dx-collect">
             <div className="dx-collect-top"><span>Collection progress</span><b>{pct(collect)}</b></div>

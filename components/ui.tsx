@@ -40,7 +40,7 @@ export function Card({ title, sub, actions, children, pad = true, className = ""
 export function Kpi({ label, value, sub, icon, tone, hl }: { label: string; value: React.ReactNode; sub?: React.ReactNode; icon?: React.ReactNode; tone?: "pos" | "neg"; hl?: boolean }) {
   return (
     <div className={`card kpi ${hl ? "hl" : ""}`}>
-      <div className="kpi-label">{icon}{label}</div>
+      <div className="kpi-label"><span>{label}</span>{icon && <span className="kpi-ic" aria-hidden="true">{icon}</span>}</div>
       <div className={`kpi-value ${tone ?? ""}`} title={typeof value === "string" ? value : undefined}>{value}</div>
       {sub && <div className="kpi-sub">{sub}</div>}
     </div>
@@ -87,7 +87,13 @@ export function Modal({ title, sub, onClose, children, footer, size = "" }: { ti
   return (
     <div className="overlay" onMouseDown={e => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${size}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
-        <div className="modal-h"><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div><Button variant="ghost" size="sm" className="modal-x" onClick={onClose} aria-label="Close" icon={<X size={18} />} /></div>
+        <div className="modal-h">
+          <div className="modal-title-wrap"><h2>{title}</h2>{sub && <p>{sub}</p>}</div>
+          <div className="modal-x-wrap">
+            <kbd className="modal-esc" aria-hidden="true">ESC</kbd>
+            <Button variant="ghost" size="sm" className="modal-x" onClick={onClose} aria-label="Close" icon={<X size={17} />} />
+          </div>
+        </div>
         <div className="modal-b">{children}</div>
         {footer && <div className="modal-f">{footer}</div>}
       </div>
@@ -99,7 +105,13 @@ export function Drawer({ title, sub, onClose, children, footer }: { title: strin
   return (
     <div className="overlay drawer-overlay" onMouseDown={e => e.target === e.currentTarget && onClose()}>
       <aside className="drawer" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="modal-h"><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div><Button variant="ghost" size="sm" onClick={onClose} aria-label="Close" icon={<X size={18} />} /></div>
+        <div className="modal-h">
+          <div className="modal-title-wrap"><h2>{title}</h2>{sub && <p>{sub}</p>}</div>
+          <div className="modal-x-wrap">
+            <kbd className="modal-esc" aria-hidden="true">ESC</kbd>
+            <Button variant="ghost" size="sm" className="modal-x" onClick={onClose} aria-label="Close" icon={<X size={17} />} />
+          </div>
+        </div>
         <div className="modal-b">{children}</div>
         {footer && <div className="modal-f" style={{ borderRadius: 0 }}>{footer}</div>}
       </aside>
@@ -213,5 +225,5 @@ export function PageHead({ title, sub, actions }: { title: string; sub?: string;
 }
 
 export function DemoNote() {
-  return <div className="alert warn" style={{ marginBottom: 16 }}><AlertCircle size={16} style={{ flex: "none", marginTop: 2 }} /><span><b>Demonstration data.</b> These figures come from a built-in sample dataset (fictional business and couriers). They are not verified financial records, and changes reset when you reload.</span></div>;
+  return <p className="demo-note" title="Fictional business and couriers. Not verified financial records; changes reset when you reload."><i aria-hidden /><b>Sample data</b>· fictional business and couriers, resets on reload</p>;
 }

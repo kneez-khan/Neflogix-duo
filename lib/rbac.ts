@@ -16,6 +16,7 @@ export const ROUTE_ROLES: Record<string, Role[]> = {
   "/audit": ["admin", "finance"],
   "/settings": ["admin", "finance", "ops", "viewer", "warehouse", "courier"],
   // ScanProof (longest matching prefix wins; the API re-checks every action)
+  "/platform": [], // Super Admin only (canAccessRoute lets superadmin through)
   "/scanproof": ["admin", "finance", "ops", "viewer", "warehouse", "courier"],
   "/scanproof/qr": ["admin", "ops", "warehouse"],
   "/scanproof/labels": ["admin", "ops", "warehouse"],
@@ -50,10 +51,11 @@ const ACTIONS: Record<Action, Role[]> = {
   "report:margin": ["admin", "finance", "viewer"],
 };
 
-export const can = (role: Role | undefined, a: Action) => !!role && ACTIONS[a].includes(role);
+export const can = (role: Role | undefined, a: Action) => !!role && (role === "superadmin" || ACTIONS[a].includes(role));
 
 export function canAccessRoute(role: Role | undefined, pathname: string) {
   if (!role) return false;
+  if (role === "superadmin") return true; // the single platform owner can open every page
   const key = routeKey(pathname);
   return key ? ROUTE_ROLES[key].includes(role) : true;
 }
@@ -62,6 +64,6 @@ export function routeKey(pathname: string) {
   return Object.keys(ROUTE_ROLES).filter(k => pathname === k || pathname.startsWith(k + "/")).sort((a, b) => b.length - a.length)[0];
 }
 /** Landing page after sign-in for each role. */
-export const homeFor = (role: Role | undefined) => role === "warehouse" || role === "courier" ? "/scanproof/scan" : "/dashboard";
+export const homeFor = (role: Role | undefined) => role === "superadmin" ? "/platform" : role === "warehouse" || role === "courier" ? "/scanproof/scan" : "/dashboard";
 
-export const ROLE_LABEL: Record<Role, string> = { admin: "Admin", finance: "Finance Manager", ops: "Operations", viewer: "Viewer", warehouse: "Warehouse Staff", courier: "Courier Staff" };
+export const ROLE_LABEL: Record<Role, string> = { admin: "Admin", finance: "Finance Manager", ops: "Operations", viewer: "Viewer", warehouse: "Warehouse Staff", courier: "Courier Staff", superadmin: "Super Admin" };

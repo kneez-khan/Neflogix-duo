@@ -1,4 +1,4 @@
-export type Role = "admin" | "finance" | "ops" | "viewer" | "warehouse" | "courier";
+export type Role = "admin" | "finance" | "ops" | "viewer" | "warehouse" | "courier" | "superadmin";
 
 export type OrderStatus = "Pending" | "In Transit" | "Delivered" | "Returned" | "Cancelled";
 
@@ -90,7 +90,7 @@ export interface Notification { id: string; title: string; body: string; at: str
 export interface Session {
   token: string; expiresAt: number;
   user: { id: string; name: string; email: string; role: Role; courierId?: string };
-  business: { id: string; name: string };
+  business: { id: string; name: string; approval?: "approved" | "pending" | "rejected"; approvalReason?: string | null };
 }
 
 export type AuditCategory = "Auth" | "Users" | "Business" | "Couriers" | "Orders" | "Settlements" | "Reconciliation" | "Discrepancies" | "Expenses" | "Security" | "ScanProof";

@@ -180,7 +180,7 @@ async function portal(req: NextRequest, s: string[]): Promise<NextResponse> {
   if (!user) return err(401, "UNAUTHENTICATED", "Sign in to use the Integration Hub.");
   const biz = businessOf(user); const m = req.method; const q = req.nextUrl.searchParams;
   const actor: Actor = { id: user.id, name: user.name, businessId: biz };
-  const need = (roles: Role[]) => roles.includes(user.role) ? null : err(403, "FORBIDDEN", "Your role does not have permission for this action.");
+  const need = (roles: Role[]) => roles.includes(user.role) || user.role === "superadmin" ? null : err(403, "FORBIDDEN", "Your role does not have permission for this action.");
   const filters = { integrationId: q.get("integrationId") || undefined, status: q.get("status") || undefined, from: q.get("from") || undefined, to: q.get("to") || undefined };
   const readBody = async () => { const raw = await req.text(); if (Buffer.byteLength(raw) > LIMITS.default) return null; const p = parse(raw); return p.ok ? p.value : null; };
   const [a, b, c] = s;

@@ -7,6 +7,7 @@ import {
   Network, ScrollText, PanelLeftClose, PanelLeftOpen, PieChart, Receipt, Search, Settings, ShieldAlert, Truck, Undo2, Users, Wallet, CheckCircle2, AlertCircle, Info, X, MoreHorizontal,
   QrCode, ScanLine, Layers, Package, Activity, Images, Gavel, History, BarChart3, SlidersHorizontal, ShieldCheck, Compass, Sparkles, ArrowUpRight,
   Plug, PlugZap, Globe, KeyRound, Webhook, RefreshCcw, Cog,
+  Crown, ClipboardCheck,
 } from "lucide-react";
 import { APP_VERSION } from "@/lib/release";
 import { useAuth } from "@/lib/auth";
@@ -24,6 +25,10 @@ import { ProductTour } from "./ProductTour";
 
 type NavItem = { href: string; label: string; icon: typeof Boxes; countKey?: boolean; external?: boolean };
 const NAV: { group: string; items: NavItem[] }[] = [
+  { group: "Platform", items: [
+    { href: "/platform", label: "Business Approvals", icon: ClipboardCheck },
+    { href: "/platform/audit", label: "Platform Audit", icon: Crown },
+  ] },
   { group: "Operations", items: [
     { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
     { href: "/orders", label: "Orders", icon: Boxes },

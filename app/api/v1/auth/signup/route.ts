@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { isBusinessNameTaken, registerPortalUser } from "@/lib/server/db";
+import { requestApproval, superAdminEmail } from "@/lib/server/approvals";
 import { apiError, issueSignedToken } from "@/lib/server/security";
 import { checkRequestSize } from "@/lib/server/validation";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -50,6 +51,7 @@ export async function POST(req: NextRequest) {
   const role = "admin" as const;
   const businessName = (parsed.data.businessName ?? "").trim();
   if (businessName.length < 2) return apiError(400, "VALIDATION_ERROR", "Enter your business or store name.", { businessName: "Required (2+ characters)." });
+  if (email.trim().toLowerCase() === superAdminEmail()) return apiError(409, "CONFLICT", "An account with this email already exists.", { email: "This email is already registered." });
   if (isBusinessNameTaken(businessName)) return apiError(409, "CONFLICT", "A workspace with this business name already exists. Ask its Admin to add you, or use a different name.", { businessName: "Already in use." });
   let userId = parsed.data.id;
   let businessId = "biz_01";
@@ -120,6 +122,7 @@ export async function POST(req: NextRequest) {
     password,
     role,
     businessName,
+    status: "Active",
   });
 
   if (!created.ok && !isSupabaseConfigured()) {
@@ -127,6 +130,8 @@ export async function POST(req: NextRequest) {
   }
 
   const finalUserId = created.ok ? created.user.id : userId || `usr_${Date.now().toString(36)}`;
+  // New workspaces wait for the platform Super Admin before getting any rights.
+  if (created.ok) requestApproval(finalUserId, name, email, businessName);
   const ttlMs = remember ? 8 * 3600_000 : 2 * 3600_000;
   const { token, expiresAt } = issueSignedToken(finalUserId, ttlMs);
 
@@ -135,7 +140,7 @@ export async function POST(req: NextRequest) {
       token,
       expiresAt,
       user: { id: finalUserId, name, email: email.toLowerCase(), role },
-      business: { id: businessId, name: businessName },
+      business: { id: businessId, name: businessName, approval: created.ok ? "pending" : "approved", approvalReason: null },
     },
     { status: 201 }
   );
