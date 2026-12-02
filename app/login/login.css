@@ -25,8 +25,9 @@
   min-height: 100vh;
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-  gap: 36px;
-  padding: 24px 48px 32px;
+  align-items: start;
+  gap: 32px;
+  padding: 16px 44px 28px;
   color: var(--lx-ink);
   background:
     linear-gradient(to right, color-mix(in srgb, var(--lx-ln) 42%, transparent) 1px, transparent 1px) 0 0 / 64px 64px,
@@ -62,7 +63,7 @@
 .lx-brand b { display: block; font-size: 21px; font-weight: 720; letter-spacing: -.02em; line-height: 1.1; }
 .lx-brand span { color: var(--lx-mut); font-size: 12.5px; font-weight: 550; letter-spacing: .01em; }
 
-.lx-hero { display: flex; flex-direction: column; justify-content: center; padding: 8px 0; min-width: 0; }
+.lx-hero { display: flex; flex-direction: column; justify-content: flex-start; padding-top: 2px; min-width: 0; }
 .lx-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .lx-pill {
   display: inline-flex;
@@ -83,7 +84,7 @@
   line-height: 1.07;
   letter-spacing: -.032em;
   font-weight: 760;
-  margin: 28px 0 0;
+  margin: 20px 0 0;
   max-width: 620px;
   color: var(--lx-ink);
 }
@@ -136,7 +137,7 @@
   box-shadow: 0 8px 24px -12px rgba(17, 19, 23, .12);
 }
 
-.lx-side { display: flex; align-items: center; justify-content: center; min-width: 0; }
+.lx-side { display: flex; align-items: flex-start; justify-content: center; padding-top: 2px; min-width: 0; }
 .lx-card {
   width: 100%;
   max-width: 520px;
