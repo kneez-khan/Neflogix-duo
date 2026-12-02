@@ -16,7 +16,7 @@ export async function middleware(req: NextRequest) {
     url.search = `?next=${encodeURIComponent(pathname + search)}`;
     return NextResponse.redirect(url);
   }
-  if (pathname === "/login" && hasSession) {
+  if (pathname === "/login" && hasSession && !req.nextUrl.searchParams.has("next") && !req.nextUrl.searchParams.has("reason")) {
     const url = req.nextUrl.clone();
     url.pathname = "/dashboard";
     url.search = "";

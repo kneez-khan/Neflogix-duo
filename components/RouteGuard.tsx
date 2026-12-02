@@ -19,7 +19,12 @@ export function RouteGuard({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!ready) return;
-    if (!session) { router.replace(`/login?next=${encodeURIComponent(pathname)}`); return; }
+    if (!session) {
+      document.cookie = "mlg_auth=; Max-Age=0; Path=/; SameSite=Lax";
+      void fetch("/api/v1/auth/logout", { method: "POST", credentials: "include" }).catch(() => {});
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+      return;
+    }
     // Roles without a dashboard (warehouse / courier staff) land on their own home page instead of an error.
     if (!allowed) router.replace(pathname === "/dashboard" ? homeFor(session.user.role) : `/unauthorized?from=${encodeURIComponent(pathname)}`);
   }, [ready, session, allowed, pathname, router]);

@@ -13,5 +13,6 @@ export async function POST() {
   }
   const res = NextResponse.json({ ok: true });
   res.cookies.set("mlg_session", "", { httpOnly: true, sameSite: "lax", path: "/", maxAge: 0 });
+  res.cookies.set("mlg_auth", "", { sameSite: "lax", path: "/", maxAge: 0 });
   return res;
 }

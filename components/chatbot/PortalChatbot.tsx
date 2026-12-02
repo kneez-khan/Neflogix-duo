@@ -57,7 +57,6 @@ export function PortalChatbot() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const [activeModel, setActiveModel] = useState("gemini-3.8-flash");
   const [enabled, setEnabled] = useState(true);
   const [allowDelete, setAllowDelete] = useState(true);
 
@@ -99,7 +98,6 @@ export function PortalChatbot() {
     chatApi
       .getModels()
       .then(m => {
-        setActiveModel(m.activeModel);
         setEnabled(m.enabled);
         setAllowDelete(m.allowConversationDelete);
       })
@@ -316,7 +314,7 @@ export function PortalChatbot() {
               </span>
               <div className="cb-id-text">
                 <b>MarginX AI</b>
-                <span>{enabled ? "Online" : "Disabled"} · <span className="cb-model" title="Active model">{activeModel}</span></span>
+                <span>{enabled ? "Portal RAG Assistant · Online" : "Disabled"}</span>
               </div>
             </div>
             <div className="cb-tools">
@@ -329,7 +327,7 @@ export function PortalChatbot() {
 
           {!enabled && (
             <div className="alert warn" style={{ margin: "10px 14px 0" }}>
-              MarginX AI Assistant is currently disabled in Settings → AI &amp; Gemini.
+              MarginX AI Assistant is currently disabled by an Administrator.
             </div>
           )}
 
@@ -437,7 +435,7 @@ export function PortalChatbot() {
                 <img className="cb-mascot" src="/brand/assistant-mascot.webp" alt="" width={280} height={166} />
                 <div className="cb-hello">
                   <h3>Hi {session.user.name.split(" ")[0]}, what should we check?</h3>
-                  <p>I answer from your live portal data. Ask in English or Roman Urdu.</p>
+                  <p>I answer strictly from your live portal data (RAG). Ask in English or Roman Urdu.</p>
                 </div>
                 <div className="cb-topics" aria-label="Topics I can help with">
                   <span><Boxes size={13} />Orders</span><span><Truck size={13} />Couriers</span><span><Wallet size={13} />Settlements</span>
@@ -472,7 +470,6 @@ export function PortalChatbot() {
                             <RefreshCw size={12} /> Regenerate
                           </button>
                         )}
-                        {m.model && <span className="arch-foot-meta">{m.model}</span>}
                         {m.latencyMs ? <span className="arch-foot-meta">{(m.latencyMs / 1000).toFixed(1)}s</span> : null}
                       </div>
                     </>

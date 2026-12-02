@@ -42,9 +42,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setTokenProvider(() => ref.current?.token ?? null);
     const s = readStored();
-    // Demo tokens live in the in-memory mock server, which resets on reload; a stored token
-    // from a previous page load is therefore re-validated via /auth/me below.
-    setSession(s); setReady(true);
+    if (s) {
+      setSession(s);
+      setReady(true);
+      return;
+    }
+    // Recover session seamlessly from httpOnly/Supabase server cookie when client storage is empty (e.g. new tab).
+    let cancelled = false;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3000);
+    fetch("/api/v1/auth/session", { credentials: "include", signal: ctrl.signal, cache: "no-store" })
+      .then(async r => (r.ok ? ((await r.json()) as { session: Session | null }).session : null))
+      .catch(() => null)
+      .then(srv => {
+        if (cancelled) return;
+        if (srv) {
+          try { sessionStorage.setItem(KEY, JSON.stringify(srv)); } catch { /* ignore */ }
+          document.cookie = `${PRESENCE_COOKIE}=1; Path=/; SameSite=Lax; Max-Age=${Math.floor((srv.expiresAt - Date.now()) / 1000)}`;
+          ref.current = srv;
+          setSession(srv);
+        }
+        setReady(true);
+      })
+      .finally(() => clearTimeout(timer));
+    return () => { cancelled = true; ctrl.abort(); clearTimeout(timer); };
   }, []);
 
   const logout = useCallback(async (reason: "expired" | "manual" = "manual") => {
