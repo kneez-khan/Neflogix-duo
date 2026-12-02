@@ -591,10 +591,12 @@ function route(method: string, url: string, body: any, token?: string): MockResp
     if (method === "PATCH" && seg[1]) {
       const t = db.users.find(x => x.id === seg[1]); if (!t) return err(404, "NOT_FOUND", "User not found.");
       const admins = db.users.filter(x => x.role === "admin" && x.status === "Active");
-      if (t.role === "admin" && admins.length === 1 && (body.role !== "admin" || body.status === "Deactivated")) return err(422, "LAST_ADMIN", "The business must keep at least one active Admin.");
-      const role = body?.role ?? t.role;
+      const nextRole = body?.role ?? t.role;
+      const nextStatus = body?.status ?? t.status;
+      if (t.role === "admin" && admins.length === 1 && (nextRole !== "admin" || nextStatus === "Deactivated")) return err(422, "LAST_ADMIN", "The business must keep at least one active Admin.");
+      const role = nextRole;
       if (role === "courier" && !db.couriers.some(c => c.id === (body?.courierId ?? t.courierId))) return err(400, "VALIDATION_ERROR", "Courier Staff must belong to a courier company.", { courierId: "Select a courier." });
-      Object.assign(t, { role, status: body?.status ?? t.status, courierId: role === "courier" ? (body?.courierId ?? t.courierId) : undefined }); return ok(t);
+      Object.assign(t, { role, status: nextStatus, courierId: role === "courier" ? (body?.courierId ?? t.courierId) : undefined }); return ok(t);
     }
   }
 
@@ -787,5 +789,25 @@ export async function handle(method: string, url: string, body: any, token?: str
   return stripAudit(res);
 }
 const stripAudit = (r: MockResponse): MockResponse => ({ status: r.status, body: r.body, headers: r.headers });
+
+/** Ensure a server-authenticated user exists in the in-memory workspace ledger across browsers/reloads. */
+export function ensureMockSessionUser(user: { id: string; name: string; email: string; role: Role; courierId?: string }, businessName?: string) {
+  if (!user?.id) return;
+  const idx = db.users.findIndex(x => x.id === user.id || x.email.toLowerCase() === user.email.toLowerCase());
+  const next: User = {
+    id: user.id,
+    name: user.name,
+    email: user.email.toLowerCase(),
+    role: user.role,
+    courierId: user.courierId,
+    status: "Active",
+    lastActive: new Date().toISOString().slice(0, 10),
+  };
+  if (idx >= 0) db.users[idx] = { ...db.users[idx], ...next };
+  else db.users.push(next);
+  if (businessName && businessName.trim() && !businessName.toLowerCase().includes("demo")) {
+    db.business.name = businessName.trim();
+  }
+}
 
 liveAlerts = true;

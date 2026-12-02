@@ -7,6 +7,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, onApiError, setTokenProvider } from "./api/client";
+import { ensureMockSessionUser } from "./mock/server";
 import type { Session } from "./types";
 
 const KEY = "mlg_session";
@@ -43,6 +44,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setTokenProvider(() => ref.current?.token ?? null);
     const s = readStored();
     if (s) {
+      ensureMockSessionUser(s.user, s.business?.name);
       setSession(s);
       setReady(true);
       return;
@@ -57,6 +59,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .then(srv => {
         if (cancelled) return;
         if (srv) {
+          ensureMockSessionUser(srv.user, srv.business?.name);
           try { sessionStorage.setItem(KEY, JSON.stringify(srv)); } catch { /* ignore */ }
           document.cookie = `${PRESENCE_COOKIE}=1; Path=/; SameSite=Lax; Max-Age=${Math.floor((srv.expiresAt - Date.now()) / 1000)}`;
           ref.current = srv;
@@ -79,6 +82,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const persistSession = useCallback((s: Session, remember: boolean) => {
+    ensureMockSessionUser(s.user, s.business?.name);
     const store = remember ? localStorage : sessionStorage;
     try { store.setItem(KEY, JSON.stringify(s)); } catch { /* storage blocked: session stays in memory */ }
     document.cookie = `${PRESENCE_COOKIE}=1; Path=/; SameSite=Lax; Max-Age=${Math.floor((s.expiresAt - Date.now()) / 1000)}`;
@@ -99,8 +103,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       if (res.ok) {
         const srv = (await res.json()) as Session;
-        if (!s) { if (srv.user?.role === "superadmin" || (srv.business?.approval && srv.business.approval !== "approved")) s = srv; } // pending screen makes no demo-API calls
-        else { if (srv.token) s.token = srv.token; s.business = { ...s.business, ...srv.business }; if (srv.user?.role === "superadmin") s.user = srv.user; }
+        if (!s) {
+          s = srv;
+        } else {
+          if (srv.token) s.token = srv.token;
+          s.business = { ...s.business, ...srv.business };
+          if (srv.user) s.user = { ...s.user, ...srv.user };
+        }
       } else if (res.status === 401 && s && (s.user.role === "superadmin")) {
         s = null; mockErr = new ApiError("unauthenticated", "Email or password is incorrect.", 401, "INVALID_CREDENTIALS"); // server is authoritative for the Super Admin
       }
