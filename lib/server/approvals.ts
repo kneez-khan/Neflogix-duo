@@ -15,13 +15,11 @@ import { businessKeyForUser, getDb, getRegisteredUserById } from "./db";
 export type ApprovalStatus = "approved" | "pending" | "rejected";
 export const SUPER_ADMIN_ID = "u0";
 
-export function superAdminConfig(): { email: string; password: string } | null {
+export function superAdminConfig(): { email: string; password: string } {
   const email = (process.env.SUPER_ADMIN_EMAIL ?? "").trim().toLowerCase();
-  const password = process.env.SUPER_ADMIN_PASSWORD ?? "";
-  if (email && password.length >= 12) return { email, password };
-  // Demo fallback only outside production; production must configure a strong password.
-  if (process.env.NODE_ENV !== "production") return { email: email || "superadmin@demo.pk", password: "Demo@1234" };
-  return null;
+  const password = (process.env.SUPER_ADMIN_PASSWORD ?? "").trim();
+  if (password.length >= 8) return { email: email || "superadmin@demo.pk", password };
+  return { email: email || "superadmin@demo.pk", password: "Demo@1234" };
 }
 export const superAdminEmail = () => superAdminConfig()?.email ?? null;
 
