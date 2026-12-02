@@ -2,7 +2,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useAuth } from "@/lib/auth";
-import { canAccessRoute } from "@/lib/rbac";
+import { canAccessRoute, homeFor } from "@/lib/rbac";
 import { Skeleton } from "./ui";
 
 /**
@@ -19,7 +19,8 @@ export function RouteGuard({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!ready) return;
     if (!session) { router.replace(`/login?next=${encodeURIComponent(pathname)}`); return; }
-    if (!allowed) router.replace(`/unauthorized?from=${encodeURIComponent(pathname)}`);
+    // Roles without a dashboard (warehouse / courier staff) land on their own home page instead of an error.
+    if (!allowed) router.replace(pathname === "/dashboard" ? homeFor(session.user.role) : `/unauthorized?from=${encodeURIComponent(pathname)}`);
   }, [ready, session, allowed, pathname, router]);
 
   if (!ready || !session || !allowed) return (

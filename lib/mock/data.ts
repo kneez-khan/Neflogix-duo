@@ -138,6 +138,8 @@ export function buildDataset() {
     { id: "u3", name: "Tariq Mehmood", email: "ops@demo.pk", role: "ops", status: "Active", lastActive: "2026-11-29" },
     { id: "u4", name: "Sara Hussain", email: "viewer@demo.pk", role: "viewer", status: "Active", lastActive: "2026-11-21" },
     { id: "u5", name: "Faisal Noor", email: "faisal@demo.pk", role: "ops", status: "Invited", lastActive: "—" },
+    { id: "u6", name: "Kashif Ali", email: "warehouse@demo.pk", role: "warehouse", status: "Active", lastActive: "2026-11-30" },
+    { id: "u7", name: "Waqas Javed", email: "courier@demo.pk", role: "courier", status: "Active", lastActive: "2026-11-30", courierId: "c1" },
   ];
 
   return { orders, batches, expenses, users, anomalyLog };

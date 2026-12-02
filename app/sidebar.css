@@ -1,0 +1,113 @@
+/* ======================================================================
+   Sidebar: clean, conventional SaaS navigation (scoped to .sidebar.sb).
+   Overrides the older sidebar rules in globals.css / theme.css.
+   Layouts: expanded · collapsed rail (toggle or 761–1100px) · phone drawer.
+   ====================================================================== */
+.sidebar.sb { --sb-x: 12px; background: var(--surface); border-right: 1px solid var(--border); box-shadow: none; }
+
+/* Brand row: same height as the top bar so the two bottom borders line up. */
+.sidebar.sb .brand { height: var(--topbar); padding: 0 16px; border-bottom: 1px solid var(--border); gap: 10px; }
+.sidebar.sb .brand-text img { height: 26px; }
+.sidebar.sb .brand-text small { font-size: 11px; color: var(--muted); font-weight: 500; }
+
+/* Quick actions */
+.sb-top { display: grid; gap: 8px; padding: 12px var(--sb-x) 4px; }
+.sb-cta { display: flex; align-items: center; justify-content: center; gap: 8px; height: 36px; border-radius: 9px; font-weight: 600; font-size: 13px;
+  color: var(--accent); background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); transition: background .15s, color .15s, border-color .15s; }
+.sb-cta:hover, .sb-cta.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sb-cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sb-filter { position: relative; display: flex; align-items: center; }
+.sb-filter > svg { position: absolute; left: 10px; color: var(--faint); pointer-events: none; }
+.sb-filter input { width: 100%; height: 34px; padding: 0 30px 0 32px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-2); font: inherit; font-size: 13px; color: var(--text); transition: border-color .15s, box-shadow .15s, background .15s; }
+.sb-filter input::placeholder { color: var(--faint); }
+.sb-filter input:hover { border-color: var(--border-strong); }
+.sb-filter input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); background: var(--surface); }
+.sb-filter kbd { position: absolute; right: 7px; font: 600 10.5px/1 var(--font); color: var(--faint); border: 1px solid var(--border); border-radius: 5px; padding: 3px 6px; background: var(--surface); }
+.sb-clear { position: absolute; right: 5px; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.sb-clear:hover { background: var(--surface-3); color: var(--text); }
+
+/* Navigation */
+.sidebar.sb .nav { padding: 4px var(--sb-x) 16px; gap: 0; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+.sidebar.sb .nav::-webkit-scrollbar { width: 6px; } .sidebar.sb .nav::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 6px; }
+.sb-group { margin-top: 2px; }
+.sidebar.sb .sb-ghead { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 6px; padding: 14px 8px 6px; cursor: pointer; border-radius: 6px;
+  font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.sidebar.sb .sb-ghead:hover:not(:disabled) { color: var(--text-2); }
+.sidebar.sb .sb-ghead:disabled { cursor: default; }
+.sidebar.sb .sb-ghead:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sb-chev { margin-left: auto; opacity: 0; transform: rotate(-90deg); transition: transform .2s, opacity .15s; }
+.sb-group.open .sb-chev { transform: none; }
+.sidebar.sb .sb-ghead:hover .sb-chev, .sidebar.sb .sb-ghead:focus-visible .sb-chev, .sb-group:not(.open) .sb-chev { opacity: .8; }
+.sb-ghead:disabled .sb-chev { display: none; }
+.sb-gcount { font-size: 10.5px; letter-spacing: 0; font-weight: 600; color: var(--muted); background: var(--surface-3); padding: 0 6px; border-radius: 999px; line-height: 17px; }
+.sb-items { display: grid; gap: 1px; }
+.sb-items[hidden] { display: none; }
+
+/* Items: flat row, plain icon, tinted active state with a left accent bar */
+.sidebar.sb .nav-item { height: 36px; padding: 0 8px; gap: 10px; border-radius: 8px; font-size: 13.5px; font-weight: 500; color: var(--text-2); position: relative; transition: background .12s, color .12s; }
+.sidebar.sb .nav-item .sb-ic { width: 20px; height: 20px; display: grid; place-items: center; flex: none; color: var(--muted); background: none; box-shadow: none; transition: color .12s; }
+.sidebar.sb .nav-item svg { transform: none !important; color: inherit; transition: none; }
+.sidebar.sb .nav-item .sb-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sidebar.sb .nav-item:hover { background: var(--surface-2); color: var(--text); }
+.sidebar.sb .nav-item:hover .sb-ic { color: var(--text-2); }
+.sidebar.sb .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.sidebar.sb .nav-item.active .sb-ic { color: var(--accent); background: none; box-shadow: none; }
+.sidebar.sb .nav-item.active::before { content: ""; position: absolute; left: calc(-1 * var(--sb-x)); top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); animation: none; }
+.sidebar.sb .nav-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sidebar.sb .nav-item .count { margin-left: auto; min-width: 20px; height: 18px; line-height: 18px; text-align: center; font-size: 11px; font-weight: 600; background: var(--neg-soft); color: var(--neg); padding: 0 6px; border-radius: 999px; animation: none; }
+.sb-ext { margin-left: auto; color: var(--faint); }
+.sb-empty { margin: 16px 8px; font-size: 12.5px; color: var(--muted); }
+
+/* Footer */
+.sidebar.sb .sb-foot { padding: 10px var(--sb-x) 12px; display: grid; gap: 8px; border-top: 1px solid var(--border); }
+.sidebar.sb .demo-pill { padding: 6px 10px; font-size: 11.5px; border-radius: 8px; border: 0; }
+.sb-user { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 10px; min-width: 0; transition: background .15s; }
+.sb-user:hover { background: var(--surface-2); }
+.sb-avatar { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 12px; color: var(--accent); background: var(--accent-soft); }
+.sb-who { min-width: 0; flex: 1; line-height: 1.25; }
+.sb-who b { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-who small { display: block; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-icon-btn { width: 30px; height: 30px; flex: none; margin-left: auto; border: 0; border-radius: 8px; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.sb-icon-btn:hover { background: var(--surface-3); color: var(--text); }
+.sb-icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ---------- collapsed rail (desktop toggle) ---------- */
+.collapsed .sidebar.sb { --sb-x: 10px; }
+.collapsed .sidebar.sb .brand { padding: 0; justify-content: center; }
+.collapsed .sidebar.sb .sb-filter, .collapsed .sidebar.sb .sb-ghead span, .collapsed .sidebar.sb .sb-chev, .collapsed .sidebar.sb .sb-ext,
+.collapsed .sidebar.sb .demo-pill, .collapsed .sidebar.sb .sb-cta .sb-txt, .collapsed .sidebar.sb .sb-who { display: none; }
+.collapsed .sidebar.sb .sb-cta { width: 40px; height: 36px; margin: 0 auto; }
+.collapsed .sidebar.sb .sb-ghead { display: block; padding: 0; height: 1px; margin: 10px 8px; background: var(--border); pointer-events: none; }
+.collapsed .sidebar.sb .sb-items[hidden] { display: grid; }
+.collapsed .sidebar.sb .nav-item { justify-content: center; padding: 0; height: 40px; }
+.collapsed .sidebar.sb .nav-item .sb-ic { display: grid !important; }
+.collapsed .sidebar.sb .nav-item .count { display: block; position: absolute; top: 4px; right: 4px; min-width: 16px; height: 16px; line-height: 16px; font-size: 9.5px; padding: 0 4px; background: var(--neg); color: #fff; }
+.collapsed .sidebar.sb .sb-user { flex-direction: column; padding: 4px 0; gap: 6px; }
+.collapsed .sidebar.sb .sb-icon-btn { margin: 0; }
+
+/* ---------- tablet: forced rail ---------- */
+@media (max-width: 1100px) and (min-width: 761px) {
+  .shell .sidebar.sb { --sb-x: 10px; }
+  .shell .sidebar.sb .sb-filter, .shell .sidebar.sb .sb-ghead span, .shell .sidebar.sb .sb-chev, .shell .sidebar.sb .sb-ext,
+  .shell .sidebar.sb .demo-pill, .shell .sidebar.sb .sb-cta .sb-txt, .shell .sidebar.sb .sb-who { display: none; }
+  .shell .sidebar.sb .sb-cta { width: 40px; height: 36px; margin: 0 auto; }
+  .shell .sidebar.sb .sb-ghead { display: block; padding: 0; height: 1px; margin: 10px 8px; background: var(--border); pointer-events: none; }
+  .shell .sidebar.sb .sb-items[hidden] { display: grid; }
+  .shell .sidebar.sb .nav-item { justify-content: center; padding: 0; height: 40px; }
+  .shell .sidebar.sb .nav-item .sb-ic { display: grid !important; }
+  .shell .sidebar.sb .nav-item .count { display: block; position: absolute; top: 4px; right: 4px; min-width: 16px; height: 16px; line-height: 16px; font-size: 9.5px; padding: 0 4px; background: var(--neg); color: #fff; }
+  .shell .sidebar.sb .sb-user { justify-content: center; }
+}
+
+/* ---------- phone: full drawer ---------- */
+@media (max-width: 760px) {
+  .shell .sidebar.sb { width: min(300px, 86vw); }
+  .shell .sidebar.sb .brand { padding: 0 16px; justify-content: flex-start; }
+  .shell .sidebar.sb .nav-item { height: 44px; justify-content: flex-start; padding: 0 10px; }
+  .shell .sidebar.sb .nav-item .sb-ic { display: grid; }
+  .shell .sidebar.sb .nav-item .sb-txt, .shell .sidebar.sb .sb-ghead span { display: revert; }
+  .shell .sidebar.sb .sb-ghead { display: flex; padding: 16px 8px 6px; }
+  .shell .sidebar.sb .sb-filter input { height: 40px; font-size: 16px; } /* 16px prevents iOS zoom on focus */
+  .shell .sidebar.sb .sb-cta { height: 42px; }
+}
+@media (prefers-reduced-motion: reduce) { .sb-cta, .sb-chev, .sidebar.sb .nav-item, .sb-user { transition: none; } }

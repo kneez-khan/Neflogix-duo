@@ -1,7 +1,8 @@
 "use client";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Boxes, Download, Upload } from "lucide-react";
+import { Boxes, Download, Plus, Upload } from "lucide-react";
+import { NewOrderModal } from "@/components/NewOrderModal";
 import { rangeQuery, useApi, useApp } from "@/lib/app-state";
 import { useAuth } from "@/lib/auth";
 import { can } from "@/lib/rbac";
@@ -10,6 +11,7 @@ import type { Order } from "@/lib/types";
 import type { Charges } from "@/lib/finance";
 import { Button, Card, DataTable, DemoNote, Drawer, EmptyState, ErrorState, FilterSelect, PageHead, SearchInput, StatusBadge, TableSkeleton, type Column } from "@/components/ui";
 import { ImportModal } from "@/components/ImportModal";
+import { ScanProofPanel } from "@/components/scanproof/order-panel";
 
 type OrderRow = Order & { courierName: string; charges: Charges | null; recon: { type: string; variance: number; expectedNet: number; actualNet: number | null; status: string; id: string } | null };
 const SAMPLE = "order_id,order_date,tracking_no,courier,status,cod_amount,weight_kg,city,sku,qty,unit_cost\nZL-20001,2026-11-28,SWX9000001,SWX,In Transit,3500,1.2,Lahore,ZL-LAMP-03,1,1750\n";
@@ -22,6 +24,7 @@ function Orders() {
   const [status, setStatus] = useState("");
   const [courier, setCourier] = useState("");
   const [importing, setImporting] = useState(false);
+  const [creating, setCreating] = useState(params.get("new") === "1");
   const selectedId = params.get("id");
   useEffect(() => { const pq = params.get("q"); if (pq !== null) setQ(pq); }, [params]);
 
@@ -49,7 +52,8 @@ function Orders() {
       <PageHead title="Orders" sub="Store orders with COD amount, courier and delivery status"
         actions={<>
           <Button icon={<Download size={16} />} onClick={() => downloadCsv("orders.csv", rows.map(o => ({ order_id: o.orderNo, date: o.date, customer: o.customer, city: o.city, sku: o.sku, qty: o.qty, cod: o.cod, courier: o.courierName, tracking: o.tracking, status: o.status })))} disabled={!rows.length}>Export</Button>
-          {can(session?.user.role, "import") && <Button variant="primary" icon={<Upload size={16} />} onClick={() => setImporting(true)}>Import orders</Button>}
+          {can(session?.user.role, "import") && <Button icon={<Upload size={16} />} onClick={() => setImporting(true)}>Import</Button>}
+          {can(session?.user.role, "import") && <Button variant="primary" icon={<Plus size={16} />} onClick={() => setCreating(true)}>New order</Button>}
         </>} />
       <DemoNote />
       <Card pad={false}>
@@ -62,10 +66,12 @@ function Orders() {
         {error ? <ErrorState error={error} onRetry={retry} /> : loading ? <TableSkeleton cols={7} /> :
           <DataTable rows={rows} columns={cols} rowKey={o => o.id} onRowClick={open} initialSort={{ key: "order", dir: "desc" }}
             empty={data?.length ? <EmptyState title="No matching orders" body="Try a different search term or clear the filters." action={<Button size="sm" onClick={() => { setQ(""); setStatus(""); setCourier(""); }}>Clear filters</Button>} />
-              : <EmptyState icon={<Boxes size={22} />} title="No orders yet" body="Import your store's order export to start matching COD payments." action={can(session?.user.role, "import") ? <Button variant="primary" size="sm" onClick={() => setImporting(true)}>Import orders</Button> : undefined} />} />}
+              : <EmptyState icon={<Boxes size={22} />} title="No orders yet" body="Add an order by hand, or import your store's order export to start matching COD payments." action={can(session?.user.role, "import") ? <div style={{ display: "flex", gap: 8 }}><Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={() => setCreating(true)}>New order</Button><Button size="sm" onClick={() => setImporting(true)}>Import orders</Button></div> : undefined} />} />}
       </Card>
       {selected && <OrderDrawer o={selected} onClose={() => router.push("/orders", { scroll: false })} />}
       {selectedId && !loading && !selected && data && <Drawer title="Order not found" onClose={() => router.push("/orders")}><EmptyState title="Order not found" body="It may be outside the selected date range. Change the range in the top bar." /></Drawer>}
+      {creating && <NewOrderModal existing={data ?? []} onClose={() => setCreating(false)}
+        onCreated={id => { setCreating(false); retry(); router.push(`/orders?id=${id}`, { scroll: false }); }} />}
       {importing && <ImportModal title="Import orders" endpoint="/orders/import" sample={SAMPLE} onClose={() => { setImporting(false); retry(); }}
         required={["order_id", "order_date", "tracking_no", "courier", "status", "cod_amount", "weight_kg", "city", "sku", "qty", "unit_cost"]} />}
     </>
@@ -101,6 +107,7 @@ function OrderDrawer({ o, onClose }: { o: OrderRow; onClose: () => void }) {
           <dt>Received</dt><dd>{o.recon.actualNet === null ? "Not yet settled" : pkr(o.recon.actualNet)}</dd>
           <dt>Variance</dt><dd className={o.recon.variance < 0 ? "neg" : ""}>{pkr(o.recon.variance, { sign: true })}</dd></dl>
       </>}
+      <ScanProofPanel orderId={o.id} orderStatus={o.status} reconResultId={o.recon?.id} />
     </Drawer>
   );
 }

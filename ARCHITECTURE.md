@@ -13,6 +13,8 @@
 | `.env.example`, `.gitignore` | ✅ **Implemented** |
 | Next.js app, API routes, Supabase schema, RLS, auth, reconciliation engine | 🟡 **Planned. Not implemented yet.** |
 | Live courier API integrations | ⚪ Post-MVP (out of scope in README §9) |
+| MarginX ScanProof (QR parcel scanning, evidence, disputes) | ✅ **Implemented** in the browser API with IndexedDB persistence; production schema in `supabase/migrations/20261202000000_scanproof.sql`. See [docs/SCANPROOF.md](docs/SCANPROOF.md) |
+| Integration Hub (Shopify, WooCommerce, custom-website API, sync engine, webhooks) | ✅ **Implemented** server-side (`/api/v1/integrations`, SQLite store); Shopify needs app credentials. Postgres schema in `supabase/migrations/20261203000000_integrations.sql`. See [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) |
 
 Everything below that describes APIs, auth, RLS or middleware is a **design**. None of it is running code yet.
 

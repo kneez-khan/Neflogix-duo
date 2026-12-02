@@ -1,0 +1,68 @@
+/* ============================================================
+   Topbar: title left · search centre · controls cluster + profile right.
+   One 38px control height, glass surface, shadow appears on scroll.
+   ============================================================ */
+.topbar { --tb-h: 38px; display: flex; align-items: center; gap: 16px; padding: 0 24px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px);
+  border-bottom: 1px solid transparent; transition: box-shadow .2s, border-color .2s; }
+.topbar.is-scrolled { border-bottom-color: var(--border); box-shadow: 0 8px 24px -18px rgba(16, 24, 40, .35); }
+.topbar > .mobile-only { flex: none; }
+
+/* Title */
+.topbar .crumbs { gap: 12px; min-width: 0; flex: 1 1 0; }
+.topbar .crumb-icon { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 12px; color: var(--accent);
+  background: linear-gradient(180deg, var(--surface), var(--accent-soft)); border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border)); box-shadow: 0 1px 2px rgba(16, 24, 40, .06); }
+.topbar .crumb-text { display: flex; flex-direction: column; gap: 1px; line-height: 1.15; min-width: 0; }
+.topbar .crumb-group { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.topbar .crumbs b { font-size: 17px; font-weight: 700; letter-spacing: -.02em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Centre: command-style search */
+.topbar .tb-center { display: flex; justify-content: center; flex: 0 1 auto; min-width: 0; }
+.topbar .search.global { width: clamp(220px, 30vw, 440px); max-width: 100%; }
+.topbar .search input { height: var(--tb-h); border-radius: 12px; border: 1px solid var(--border); background: var(--surface); padding: 0 76px 0 40px; font-size: 13.5px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .04); transition: border-color .15s, box-shadow .15s; }
+.topbar .search input::placeholder { color: var(--faint); }
+.topbar .search input:hover { border-color: var(--border-strong); }
+.topbar .search input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-ring); }
+.topbar .search > svg { top: 11px; left: 14px; color: var(--muted); }
+.topbar .search kbd { top: 9px; right: 9px; height: 20px; line-height: 18px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font: 600 10.5px/18px var(--font); }
+
+/* Right side */
+.topbar .top-actions { flex: none; margin-left: auto; gap: 10px; }
+.topbar .tb-cluster { display: flex; align-items: center; gap: 2px; height: calc(var(--tb-h) + 6px); padding: 3px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); }
+.topbar .tb-sep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; flex: none; }
+
+.topbar .range-btn { height: var(--tb-h); border-radius: 10px; padding: 0 10px 0 12px; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); background: transparent; border: 0; box-shadow: none; }
+.topbar .range-btn:hover, .topbar .range-btn[aria-expanded="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(16, 24, 40, .08); }
+.topbar .range-btn svg:first-child { color: var(--accent); }
+.topbar .range-btn svg:last-child { color: var(--faint); transition: transform .15s; }
+.topbar .range-btn[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
+
+.topbar .tb-icon, .topbar .bell { position: relative; width: var(--tb-h); height: var(--tb-h); min-width: 0; padding: 0; display: grid; place-items: center; border: 0; border-radius: 10px;
+  background: transparent; color: var(--muted); cursor: pointer; transition: background .15s, color .15s, box-shadow .15s; }
+.topbar .tb-icon:hover, .topbar .bell:hover, .topbar .bell[aria-expanded="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(16, 24, 40, .08); }
+.topbar .bell-count { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; line-height: 12px; font-size: 9px; font-weight: 700; padding: 0 3px; border-radius: 999px; border: 2px solid var(--surface-2); text-align: center; box-sizing: border-box; }
+
+/* Profile */
+.topbar .profile-btn { display: flex; align-items: center; gap: 10px; height: calc(var(--tb-h) + 6px); padding: 0 10px 0 4px; border: 1px solid transparent; border-radius: 14px;
+  background: transparent; color: var(--text); cursor: pointer; transition: background .15s, border-color .15s; }
+.topbar .profile-btn:hover, .topbar .profile-btn[aria-expanded="true"] { background: var(--surface-2); border-color: var(--border); }
+.topbar .avatar { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; color: #fff;
+  background: linear-gradient(135deg, var(--accent), #6941c6); box-shadow: 0 4px 10px -4px rgba(62, 79, 216, .6); }
+.topbar .profile-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; line-height: 1.15; max-width: 150px; min-width: 0; flex: none; }
+.topbar .profile-meta b { font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.topbar .role-chip { white-space: nowrap; font-size: 10.5px; font-weight: 650; color: var(--accent); background: var(--accent-soft); padding: 1px 7px; border-radius: 999px; }
+.topbar .profile-caret { color: var(--faint); transition: transform .15s; }
+.topbar .profile-btn[aria-expanded="true"] .profile-caret { transform: rotate(180deg); }
+
+:is(.topbar button, .topbar input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 1280px) { .topbar .search.global { width: 260px; } .topbar .profile-meta { display: none; } }
+@media (max-width: 1100px) { .topbar .search.global { width: 200px; } .topbar .search kbd { display: none; } .topbar .search input { padding-right: 12px; } }
+@media (max-width: 760px) {
+  .topbar { display: flex; gap: 8px; padding: 0 12px; }
+  .topbar .crumbs { flex: 1; } .topbar .crumbs b { font-size: 15.5px; }
+  .topbar .tb-cluster { background: transparent; border-color: transparent; padding: 0; }
+  .topbar .tb-center { display: block; } .topbar .tb-sep { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .topbar, .topbar * { transition: none !important; } }

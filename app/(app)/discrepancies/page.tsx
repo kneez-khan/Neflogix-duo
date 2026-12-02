@@ -8,6 +8,7 @@ import { can } from "@/lib/rbac";
 import { dateTime, downloadCsv, pkr, TYPE_LABEL } from "@/lib/format";
 import { validate, v, type Schema } from "@/lib/validation";
 import type { ReconResult } from "@/lib/types";
+import { ScanProofPanel } from "@/components/scanproof/order-panel";
 import { Button, Card, DataTable, DemoNote, Drawer, EmptyState, ErrorState, Field, FilterSelect, Kpi, KpiSkeletons, PageHead, SearchInput, StatusBadge, TableSkeleton, Tabs, useForm, type Column } from "@/components/ui";
 
 type Row = ReconResult & { orderNo: string; courierName: string };
@@ -115,6 +116,8 @@ function CaseDrawer({ r, onClose }: { r: Row; onClose: () => void }) {
         <Field label="Note for the record" htmlFor="note" error={errors.note}><textarea className="textarea" placeholder="Ticket number, evidence, contact…" {...bind("note")} /></Field>
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}><Button size="sm" onClick={() => setMode(null)}>Cancel</Button><Button size="sm" variant="primary" loading={busy} onClick={() => act(mode)}>{mode === "dispute" ? "Submit dispute" : "Save"}</Button></div>
       </div>}
+
+      <ScanProofPanel orderId={r.orderId} reconResultId={r.id} />
 
       <div className="section-t">Activity</div>
       {r.notes.length ? <ul className="timeline">{[...r.notes].reverse().map((n, i) => <li key={i}><b>{n.by}</b> <span className="faint">· {dateTime(n.at)}</span><div className="muted">{n.text}</div></li>)}</ul> : <p className="muted">No activity yet.</p>}

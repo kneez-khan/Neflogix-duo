@@ -14,7 +14,24 @@ export const ROUTE_ROLES: Record<string, Role[]> = {
   "/reports": ["admin", "finance", "ops", "viewer"],
   "/team": ["admin"],
   "/audit": ["admin", "finance"],
-  "/settings": ["admin", "finance", "ops", "viewer"],
+  "/settings": ["admin", "finance", "ops", "viewer", "warehouse", "courier"],
+  // ScanProof (longest matching prefix wins; the API re-checks every action)
+  "/scanproof": ["admin", "finance", "ops", "viewer", "warehouse", "courier"],
+  "/scanproof/qr": ["admin", "ops", "warehouse"],
+  "/scanproof/labels": ["admin", "ops", "warehouse"],
+  "/scanproof/scan": ["admin", "ops", "warehouse", "courier"],
+  "/scanproof/gallery": ["admin", "finance", "ops", "warehouse", "courier"],
+  "/scanproof/disputes": ["admin", "finance", "ops"],
+  "/scanproof/history": ["admin", "finance", "ops", "warehouse", "courier"],
+  "/scanproof/analytics": ["admin", "finance", "ops", "viewer"],
+  "/scanproof/settings": ["admin"],
+  // Integration Hub (server re-checks: view = admin/finance/ops, manage = admin)
+  "/integrations": ["admin", "finance", "ops"],
+  "/integrations/connect": ["admin"],
+  "/integrations/credentials": ["admin"],
+  "/integrations/settings": ["admin", "finance", "ops"],
+  "/scanproof/parcels": ["admin", "finance", "ops", "viewer", "warehouse", "courier"],
+  "/scanproof/timeline": ["admin", "finance", "ops", "viewer", "warehouse", "courier"],
 };
 
 export type Action =
@@ -37,8 +54,14 @@ export const can = (role: Role | undefined, a: Action) => !!role && ACTIONS[a].i
 
 export function canAccessRoute(role: Role | undefined, pathname: string) {
   if (!role) return false;
-  const key = Object.keys(ROUTE_ROLES).find(k => pathname === k || pathname.startsWith(k + "/"));
+  const key = routeKey(pathname);
   return key ? ROUTE_ROLES[key].includes(role) : true;
 }
+/** Longest registered route prefix that matches the path. */
+export function routeKey(pathname: string) {
+  return Object.keys(ROUTE_ROLES).filter(k => pathname === k || pathname.startsWith(k + "/")).sort((a, b) => b.length - a.length)[0];
+}
+/** Landing page after sign-in for each role. */
+export const homeFor = (role: Role | undefined) => role === "warehouse" || role === "courier" ? "/scanproof/scan" : "/dashboard";
 
-export const ROLE_LABEL: Record<Role, string> = { admin: "Admin", finance: "Finance Manager", ops: "Operations", viewer: "Viewer" };
+export const ROLE_LABEL: Record<Role, string> = { admin: "Admin", finance: "Finance Manager", ops: "Operations", viewer: "Viewer", warehouse: "Warehouse Staff", courier: "Courier Staff" };

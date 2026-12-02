@@ -1,4 +1,4 @@
-export type Role = "admin" | "finance" | "ops" | "viewer";
+export type Role = "admin" | "finance" | "ops" | "viewer" | "warehouse" | "courier";
 
 export type OrderStatus = "Pending" | "In Transit" | "Delivered" | "Returned" | "Cancelled";
 
@@ -26,6 +26,9 @@ export interface Order {
   cod: number; cogs: number; weightKg: number;
   courierId: string; tracking: string;
   status: OrderStatus; deliveredAt?: string; returnedAt?: string;
+  /** Set when the order came from a connected website (Integration Hub). External refs kept for re-sync. */
+  source?: { integrationId: string; integrationName: string; platform: string; externalOrderId: string; externalStatus: string | null;
+    paymentMethod: string | null; paymentStatus: string | null; currency: string; total: number; shipping: number; discount: number; version: number; costKnown: boolean };
 }
 
 export interface SettlementLine {
@@ -71,6 +74,8 @@ export interface Expense {
 export interface User {
   id: string; name: string; email: string; role: Role;
   status: "Active" | "Invited" | "Deactivated"; lastActive: string;
+  /** Courier Staff only: the courier company this user works for (scopes ScanProof access). */
+  courierId?: string;
 }
 
 export interface Business {
@@ -79,16 +84,16 @@ export interface Business {
 }
 
 export type Priority = "Critical" | "High" | "Medium" | "Low";
-export type NotificationCategory = "Discrepancy" | "Settlement" | "Security" | "Reconciliation" | "Team" | "System";
+export type NotificationCategory = "Discrepancy" | "Settlement" | "Security" | "Reconciliation" | "Team" | "System" | "ScanProof";
 export interface Notification { id: string; title: string; body: string; at: string; read: boolean; href: string; severity: Severity; priority: Priority; category: NotificationCategory; }
 
 export interface Session {
   token: string; expiresAt: number;
-  user: { id: string; name: string; email: string; role: Role };
+  user: { id: string; name: string; email: string; role: Role; courierId?: string };
   business: { id: string; name: string };
 }
 
-export type AuditCategory = "Auth" | "Users" | "Business" | "Couriers" | "Orders" | "Settlements" | "Reconciliation" | "Discrepancies" | "Expenses" | "Security";
+export type AuditCategory = "Auth" | "Users" | "Business" | "Couriers" | "Orders" | "Settlements" | "Reconciliation" | "Discrepancies" | "Expenses" | "Security" | "ScanProof";
 export type AuditOutcome = "Success" | "Denied" | "Failed";
 export interface AuditEntry {
   id: string; at: string;

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Offline · MarginX</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f5fc; --fg: #14122b; --muted: #6b6889; --line: rgba(20,18,43,.1); --accent: #5b3df5; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0b0d1a; --fg: #eceaf7; --muted: #9a97b5; --line: rgba(255,255,255,.08); --accent: #8b7bff; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 360px; text-align: center; }
+  img { width: 44px; height: auto; margin-bottom: 20px; }
+  h1 { font-size: 18px; font-weight: 650; margin: 0 0 6px; letter-spacing: -.01em; }
+  p { margin: 0 0 20px; color: var(--muted); }
+  button { height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--fg); font: inherit; font-weight: 600; cursor: pointer; }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <img src="/brand/marginx-mark.webp" alt="MarginX" />
+  <h1>You're offline</h1>
+  <p>MarginX needs a connection to load live orders and settlements. Pages you've already opened are still available.</p>
+  <button onclick="location.reload()">Try again</button>
+</main>
+<script>addEventListener("online", () => location.reload());</script>
+</body>
+</html>

@@ -11,7 +11,7 @@ import { handle } from "../mock/server";
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "/api/v1";
 export const API_MODE: "live" | "mock" = process.env.NEXT_PUBLIC_API_MODE === "live" ? "live" : "mock";
-const TIMEOUT_MS = 15_000;
+const TIMEOUT_MS = 30_000; // evidence uploads can be several MB
 
 export type ApiErrorKind = "validation" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "rate_limited" | "server" | "network" | "timeout" | "business_rule";
 
@@ -59,7 +59,7 @@ async function mockTransport(c: RequestConfig, signal: AbortSignal): Promise<{ s
   if (cond === "server_error") return { status: 500, body: { error: { code: "INTERNAL", message: "Unexpected error", requestId: c.meta.requestId } }, headers: {} };
   if (cond === "rate_limited") return { status: 429, body: { error: { code: "RATE_LIMITED", message: "Too many requests" } }, headers: { "retry-after": "30" } };
   const token = c.headers["Authorization"]?.replace(/^Bearer /, "");
-  const r = handle(c.method, c.path, c.body, token);
+  const r = await handle(c.method, c.path, c.body, token);
   if (cond === "empty" && c.method === "GET" && r.status === 200 && Array.isArray(r.body)) return { status: 200, body: [], headers: {} };
   return { status: r.status, body: structuredClone(r.body), headers: r.headers ?? {} };
 }

@@ -5,19 +5,43 @@
  * State lives in memory and resets on page reload. Data is DEMONSTRATION data.
  */
 import { reconcile, expectedCharges, r2 } from "../finance";
-import type { AuditCategory, AuditEntry, AuditOutcome, NotificationCategory, Priority, Courier, DiscrepancyStatus, Expense, ExpenseCategory, Notification, Order, ReconResult, Role, SettlementBatch, User } from "../types";
+import type { AuditCategory, AuditEntry, AuditOutcome, NotificationCategory, Priority, Courier, DiscrepancyStatus, Expense, ExpenseCategory, Notification, Order, OrderStatus, ReconResult, Role, SettlementBatch, SettlementLine, User } from "../types";
 import { business as seedBusiness, buildDataset, couriers as seedCouriers, DEMO_PASSWORD, DEMO_TODAY } from "./data";
+import { handleScanProof, onOrdersCreated, type SpResponse } from "../scanproof/server";
 
-export interface MockResponse { status: number; body: unknown; headers?: Record<string, string> }
+export interface MockResponse { status: number; body: unknown; headers?: Record<string, string>; audit?: SpResponse["audit"] }
+
+const REG_USERS_KEY = "mlg_reg_users_v1";
+type StoredRegUser = { user: User; password: string; businessName?: string };
+function readRegUsers(): StoredRegUser[] {
+  try {
+    const raw = localStorage.getItem(REG_USERS_KEY);
+    return raw ? (JSON.parse(raw) as StoredRegUser[]) : [];
+  } catch {
+    return [];
+  }
+}
+function saveRegUsers(list: StoredRegUser[]) {
+  try {
+    localStorage.setItem(REG_USERS_KEY, JSON.stringify(list));
+  } catch { /* ignore */ }
+}
 
 const ds = buildDataset();
+const regUsers = readRegUsers();
+const mergedUsers: User[] = [...ds.users];
+for (const r of regUsers) {
+  if (!mergedUsers.some(u => u.id === r.user.id || u.email.toLowerCase() === r.user.email.toLowerCase())) {
+    mergedUsers.push(r.user);
+  }
+}
 const db = {
   business: { ...seedBusiness },
   couriers: structuredClone(seedCouriers) as Courier[],
   orders: ds.orders as Order[],
   batches: ds.batches as SettlementBatch[],
   expenses: ds.expenses as Expense[],
-  users: ds.users as User[],
+  users: mergedUsers,
   results: [] as ReconResult[],
   lastRunAt: "",
   readNotifications: new Set<string>(),
@@ -58,11 +82,10 @@ const courierOf = (id: string) => db.couriers.find(c => c.id === id)!;
 
 function auth(token?: string): User | MockResponse {
   if (!token) return err(401, "UNAUTHENTICATED", "Sign in to continue.");
-  // Demo token format "demo.<userId>.<expiryMs>.<nonce>" stands in for a signed JWT, so a
-  // session survives page reloads even though this mock server's memory does not.
+  // Token format "demo.<userId>.<expiryMs>.<nonce>" or "srv.<userId>.<expiryMs>.<sig>"
   const [kind, userId, exp] = token.split(".");
   const u = db.users.find(x => x.id === userId);
-  if (kind !== "demo" || !u || db.sessions.has(token) || Number(exp) < Date.now() || u.status !== "Active")
+  if ((kind !== "demo" && kind !== "srv") || !u || db.sessions.has(token) || Number(exp) < Date.now() || u.status !== "Active")
     return err(401, "SESSION_EXPIRED", "Your session has expired. Please sign in again.");
   return u;
 }
@@ -184,26 +207,158 @@ if (!notifs.length) (() => {
 function pkrS(n: number) { return `PKR ${n.toLocaleString("en-PK", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`; }
 function notifications(): Notification[] { return notifs; }
 
+// ---------- Integration Hub bridge ----------
+/**
+ * Orders imported from connected websites live on the server (/api/v1/integrations). They enter
+ * this order engine through the same Order shape, so Orders, Dashboard, Reconciliation and Reports
+ * use them like any other order. Financial rules:
+ *  - status is only Pending / In Transit / Cancelled (the server never sends Delivered/Returned);
+ *    delivery and COD receipt come only from courier settlements via reconciliation;
+ *  - cod = amount to collect (0 for prepaid); total/shipping/discount are kept as reference only;
+ *  - cogs is NOT derived from selling price: 0 with costKnown=false until a cost is provided;
+ *  - orders whose courier can't be matched to a configured courier are held back (they couldn't be
+ *    reconciled) and reported, never guessed.
+ */
+interface HubOrder { id: string; integrationId: string; integrationName: string; platform: string; externalOrderId: string; orderNumber: string; orderDate: string; status: string; externalStatus: string | null;
+  paymentMethod: string | null; paymentStatus: string | null; currency: string; codAmount: number; total: number; discount: number; shipping: number; customerName: string | null; customerPhone: string | null;
+  city: string | null; address: string | null; courier: string | null; tracking: string | null; items: { sku?: string | null; name: string; quantity: number; unit_price: number }[]; version: number; updatedAt: string }
+const hubBridge = { lastPull: 0, since: "", unmatched: new Map<string, string>(), inflight: null as Promise<void> | null };
+export function hubBridgeStats() { return { unmatchedCourier: [...hubBridge.unmatched.entries()].map(([id, courier]) => ({ externalOrderId: id, courier })), lastPull: hubBridge.lastPull ? new Date(hubBridge.lastPull).toISOString() : null }; }
+const resolveCourier = (name: string | null) => {
+  if (!name) return undefined; const n = name.trim().toLowerCase();
+  return db.couriers.find(c => c.code.toLowerCase() === n || c.name.toLowerCase() === n || n.startsWith(c.name.toLowerCase().split(" ")[0]));
+};
+export function mergeHubOrders(rows: HubOrder[]): number {
+  let changed = 0;
+  for (const h of rows) {
+    const id = `x_${h.id}`; const c = resolveCourier(h.courier);
+    if (!c) { hubBridge.unmatched.set(`${h.integrationName} ${h.externalOrderId}`, h.courier ?? "(none)"); continue; }
+    hubBridge.unmatched.delete(`${h.integrationName} ${h.externalOrderId}`);
+    const status: OrderStatus = h.status === "Cancelled" ? "Cancelled" : h.status === "In Transit" ? "In Transit" : "Pending"; // never Delivered/Returned from a website
+    const qty = h.items.reduce((s, i) => s + i.quantity, 0) || 1;
+    const clash = db.orders.some(o => o.orderNo === h.orderNumber && o.id !== id);
+    const next: Order = {
+      id, orderNo: clash ? `${h.orderNumber} · ${h.integrationName}` : h.orderNumber, date: h.orderDate.slice(0, 10),
+      customer: h.customerName ?? "—", phone: h.customerPhone ?? "—", city: h.city ?? "—", address: h.address ?? "—",
+      sku: h.items[0]?.sku ?? "—", product: h.items.length > 1 ? `${h.items[0].name} +${h.items.length - 1} more` : h.items[0]?.name ?? "—", qty,
+      cod: h.codAmount, cogs: 0, weightKg: 0, courierId: c.id, tracking: h.tracking ?? "", status,
+      source: { integrationId: h.integrationId, integrationName: h.integrationName, platform: h.platform, externalOrderId: h.externalOrderId, externalStatus: h.externalStatus,
+        paymentMethod: h.paymentMethod, paymentStatus: h.paymentStatus, currency: h.currency, total: h.total, shipping: h.shipping, discount: h.discount, version: h.version, costKnown: false },
+    };
+    const i = db.orders.findIndex(o => o.id === id);
+    if (i < 0) { db.orders.push(next); changed++; }
+    else if (db.orders[i].source?.version !== h.version) {
+      // Keep a status the settlement evidence already established; a website can't override it.
+      const prev = db.orders[i]; db.orders[i] = { ...next, status: prev.status === "Delivered" || prev.status === "Returned" ? prev.status : next.status, deliveredAt: prev.deliveredAt, returnedAt: prev.returnedAt }; changed++;
+    }
+  }
+  return changed;
+}
+async function pullHubOrders(token?: string) {
+  if (typeof window === "undefined" || !token || Date.now() - hubBridge.lastPull < 15_000) return;
+  if (hubBridge.inflight) return hubBridge.inflight;
+  hubBridge.inflight = (async () => {
+    try {
+      const res = await fetch(`/api/v1/integrations/hub/orders?limit=5000${hubBridge.since ? `&since=${encodeURIComponent(hubBridge.since)}` : ""}`, { headers: { Authorization: `Bearer ${token}` }, credentials: "include", cache: "no-store" });
+      if (!res.ok) return; // not signed in to the server / no permission: imported orders just aren't merged
+      const rows = await res.json() as HubOrder[];
+      if (rows.length) hubBridge.since = rows[rows.length - 1].updatedAt; // server returns ascending by updated_at
+      if (mergeHubOrders(rows)) runRecon();
+      hubBridge.lastPull = Date.now();
+    } catch { /* server unreachable: keep existing data */ } finally { hubBridge.inflight = null; }
+  })();
+  return hubBridge.inflight;
+}
+const ORDER_PATHS = ["/orders", "/dashboard", "/reconciliations", "/discrepancies", "/returns", "/reports", "/couriers", "/settlements"];
+
 // ---------- router ----------
+/** ScanProof needs async storage (IndexedDB) and crypto, so it is dispatched separately. */
+async function routeAsync(method: string, url: string, body: any, token?: string): Promise<MockResponse> {
+  const u = new URL(url, "http://mock"); const path = u.pathname.replace(/^\/api\/v1/, "");
+  if (path.startsWith("/scanproof")) {
+    const me = auth(token); if ("status" in me && "body" in me) return me as MockResponse;
+    try { return await handleScanProof(db, me as User, method, path, u.searchParams, body); }
+    catch (e) { console.error("[scanproof]", e); return err(500, "INTERNAL", "Unexpected error"); }
+  }
+  if (method === "GET" && ORDER_PATHS.some(p => path === p || path.startsWith(p + "/"))) {
+    const me = auth(token); if (!("status" in me && "body" in me) && !["warehouse", "courier"].includes((me as User).role)) await pullHubOrders(token);
+  }
+  const res = route(method, url, body, token);
+  // Order Management integration: auto-issue ScanProof QR codes for newly imported eligible orders.
+  if (method === "POST" && (path === "/orders/import" || path === "/orders") && res.status === 201) {
+    const ids: string[] = (res.body as any)?.created ?? [];
+    const me = auth(token) as User;
+    try { (res.body as any).qrGenerated = await onOrdersCreated(db, db.orders.filter(o => ids.includes(o.id)), me); } catch { (res.body as any).qrGenerated = 0; }
+  }
+  return res;
+}
+
 function route(method: string, url: string, body: any, token?: string): MockResponse {
   const u = new URL(url, "http://mock"); const path = u.pathname.replace(/^\/api\/v1/, ""); const q = u.searchParams;
   const seg = path.split("/").filter(Boolean);
 
+  // Self sign-up: the new person is Admin of their own workspace (never a role in someone else's).
+  if (method === "POST" && path === "/auth/signup") {
+    const email = String(body?.email ?? "").trim().toLowerCase();
+    const name = String(body?.name ?? "").trim();
+    const password = String(body?.password ?? "");
+    const role: Role = "admin";
+    const businessName = String(body?.businessName ?? "").trim();
+    if (businessName.length < 2) return err(400, "VALIDATION_ERROR", "Enter your business or store name.", { businessName: "Required (2+ characters)." });
+    if (!name || name.length < 2) return err(400, "VALIDATION_ERROR", "Full name is required.", { name: "Enter at least 2 characters." });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err(400, "VALIDATION_ERROR", "Enter a valid email.", { email: "Invalid email format." });
+    if (password.length < 8 || !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+      return err(400, "VALIDATION_ERROR", "Password is too weak.", { password: "8+ characters with upper, lower, and a number." });
+    }
+    if (db.users.some(x => x.email.toLowerCase() === email)) {
+      return err(409, "CONFLICT", "An account with this email already exists.", { email: "Already registered." });
+    }
+    const newId = String(body?.id ?? "").trim() || `usr_${Date.now().toString(36)}`;
+    const nu: User = { id: newId, name, email, role, status: "Active", lastActive: new Date().toISOString().slice(0, 10) };
+    db.users.push(nu);
+    const list = readRegUsers();
+    list.push({ user: nu, password, businessName });
+    saveRegUsers(list);
+    const ttl = body?.remember ? 8 * 3600_000 : 2 * 3600_000;
+    const tok = `demo.${nu.id}.${Date.now() + ttl}.${Math.random().toString(36).slice(2)}`;
+    return ok({ token: tok, expiresAt: Date.now() + ttl, user: { id: nu.id, name: nu.name, email: nu.email, role: nu.role }, business: { id: db.business.id, name: businessName } }, 201);
+  }
   if (method === "POST" && path === "/auth/login") {
-    const user = db.users.find(x => x.email.toLowerCase() === String(body?.email ?? "").toLowerCase());
-    if (!user || body?.password !== DEMO_PASSWORD || user.status !== "Active") return err(401, "INVALID_CREDENTIALS", "Email or password is incorrect.");
-    const ttl = body?.remember ? 8 * 3600_000 : 30 * 60_000;
+    const email = String(body?.email ?? "").trim().toLowerCase();
+    const user = db.users.find(x => x.email.toLowerCase() === email);
+    const reg = readRegUsers().find(r => r.user.email.toLowerCase() === email);
+    const expectedPw = reg?.password ?? DEMO_PASSWORD;
+    if (!user || body?.password !== expectedPw || user.status !== "Active") return err(401, "INVALID_CREDENTIALS", "Email or password is incorrect.");
+    const ttl = body?.remember ? 8 * 3600_000 : 2 * 3600_000;
     const tok = `demo.${user.id}.${Date.now() + ttl}.${Math.random().toString(36).slice(2)}`;
-    return ok({ token: tok, expiresAt: Date.now() + ttl, user: { id: user.id, name: user.name, email: user.email, role: user.role }, business: { id: db.business.id, name: db.business.name } });
+    return ok({ token: tok, expiresAt: Date.now() + ttl, user: { id: user.id, name: user.name, email: user.email, role: user.role, courierId: user.courierId }, business: { id: db.business.id, name: reg?.businessName || db.business.name } });
   }
   const me = auth(token); if ("status" in me && "body" in me) return me as MockResponse;
   const user = me as User;
+  if (method === "POST" && path === "/auth/password") {
+    const list = readRegUsers();
+    const idx = list.findIndex(r => r.user.id === user.id || r.user.email.toLowerCase() === user.email.toLowerCase());
+    // Built-in demo accounts keep their shared demo password (the server refuses to change them too).
+    if (idx < 0 && user.email.toLowerCase().endsWith("@demo.pk")) return err(400, "DEMO_ACCOUNT", "Demo accounts have a fixed password and can't be changed.", { current: "This is a shared demo account." });
+    // The real server (POST /api/v1/auth/password) is authoritative; when it has already verified the
+    // current password, this browser copy is simply brought in line with it.
+    if (!body?.serverVerified && body?.current !== (idx >= 0 ? list[idx].password : DEMO_PASSWORD)) return err(400, "INVALID_PASSWORD", "Current password is incorrect.", { current: "Incorrect password." });
+    const nextPw = String(body?.next ?? "");
+    if (nextPw.length < 8 || nextPw.length > 72 || !/[A-Z]/.test(nextPw) || !/[a-z]/.test(nextPw) || !/[0-9]/.test(nextPw)) return err(400, "VALIDATION_ERROR", "New password is too weak.", { next: "8+ characters with upper- and lower-case letters and a number." });
+    if (nextPw === body?.current) return err(400, "VALIDATION_ERROR", "Choose a password you haven't just used.", { next: "Must differ from the current password." });
+    if (idx >= 0) { list[idx].password = nextPw; } else { list.push({ user, password: nextPw }); }
+    saveRegUsers(list);
+    return ok({ updated: true });
+  }
 
+  // Warehouse and Courier staff only use ScanProof: the COD/finance APIs are closed to them.
+  if ((user.role === "warehouse" || user.role === "courier") && !(path.startsWith("/auth/") || path.startsWith("/notifications") || (method === "GET" && path === "/business")))
+    return err(403, "FORBIDDEN", "Your role only has access to MarginX ScanProof.");
   if (method === "POST" && path === "/auth/logout") { db.sessions.set(token!, { userId: user.id, exp: 0 }); /* revoked */ return ok({ ok: true }); }
   if (method === "GET" && path === "/auth/me") return ok({ user });
 
   if (method === "GET" && path === "/dashboard/summary") return ok(dashboard(q));
-  if (method === "GET" && path === "/notifications") return ok(notifications());
+  if (method === "GET" && path === "/notifications") return ok(user.role === "warehouse" || user.role === "courier" ? notifications().filter(n => n.category === "ScanProof") : notifications());
   if (method === "POST" && path === "/notifications/read") { const ids: string[] | undefined = body?.ids; notifs.forEach(n => { if (!ids || ids.includes(n.id)) n.read = true; }); saveNotifs(); return ok({ ok: true }); }
   if (method === "POST" && path === "/notifications/test") {
     const p = (["Critical", "High", "Medium", "Low"] as Priority[]).includes(body?.priority) ? body.priority as Priority : "Medium";
@@ -221,18 +376,52 @@ function route(method: string, url: string, body: any, token?: string): MockResp
     if (method === "GET" && seg[1]) { const o = db.orders.find(x => x.id === seg[1]); return o ? ok(orderView(o)) : err(404, "NOT_FOUND", "Order not found."); }
     if (method === "POST" && seg[1] === "import") {
       const d = allow(user, ["admin", "finance", "ops"]); if (d) return d;
-      const rows: any[] = body?.rows ?? []; const rejected: { row: number; reason: string }[] = []; let accepted = 0;
+      const rows: any[] = body?.rows ?? []; const rejected: { row: number; reason: string }[] = []; let accepted = 0; const created: Order[] = [];
       rows.forEach((r, i) => {
         if (db.orders.some(o => o.orderNo === r.order_id)) return rejected.push({ row: i + 2, reason: `Duplicate order_id ${r.order_id}` });
         const c = db.couriers.find(c => c.code === String(r.courier).toUpperCase() || c.name === r.courier);
         if (!c) return rejected.push({ row: i + 2, reason: `Unknown courier "${r.courier}"` });
         const cod = Number(r.cod_amount), w = Number(r.weight_kg), cost = Number(r.unit_cost ?? 0) * Number(r.qty ?? 1);
         if (!(cod >= 0) || !(w > 0)) return rejected.push({ row: i + 2, reason: "cod_amount must be ≥ 0 and weight_kg > 0" });
-        db.orders.push({ id: `o${Date.now()}${i}`, orderNo: r.order_id, date: r.order_date, customer: r.customer ?? "Imported customer", phone: "—", city: r.city, address: "—",
-          sku: r.sku, product: r.sku, qty: Number(r.qty ?? 1), cod, cogs: cost, weightKg: w, courierId: c.id, tracking: r.tracking_no, status: r.status });
+        const no: Order = { id: `o${Date.now()}${i}`, orderNo: r.order_id, date: r.order_date, customer: r.customer ?? "Imported customer", phone: "—", city: r.city, address: "—",
+          sku: r.sku, product: r.sku, qty: Number(r.qty ?? 1), cod, cogs: cost, weightKg: w, courierId: c.id, tracking: r.tracking_no, status: r.status };
+        db.orders.push(no); created.push(no);
         accepted++;
       });
-      return ok({ accepted, rejected }, 201);
+      return ok({ accepted, rejected, created: created.map(o => o.id) }, 201);
+    }
+    // Create a single order from the "New order" form.
+    if (method === "POST" && seg.length === 1) {
+      const d = allow(user, ["admin", "finance", "ops"]); if (d) return d;
+      const b = body ?? {}; const s = (v: unknown, max = 120) => String(v ?? "").trim().slice(0, max);
+      const f: Record<string, string> = {};
+      const orderNo = s(b.orderNo, 40).toUpperCase(), tracking = s(b.tracking, 40).toUpperCase();
+      const qty = Number(b.qty), cod = Number(b.cod), unitCost = Number(b.unitCost ?? 0), weightKg = Number(b.weightKg);
+      const STATUSES: OrderStatus[] = ["Pending", "In Transit", "Delivered", "Returned", "Cancelled"];
+      if (!/^[A-Z0-9-]{3,40}$/.test(orderNo)) f.orderNo = "Use 3–40 letters, numbers or dashes.";
+      else if (db.orders.some(o => o.orderNo.toUpperCase() === orderNo)) f.orderNo = `Order ${orderNo} already exists.`;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(s(b.date))) f.date = "Pick the order date.";
+      if (s(b.customer).length < 2) f.customer = "Enter the customer's name.";
+      if (!/^\+?[\d\s-]{10,16}$/.test(s(b.phone))) f.phone = "Enter a valid phone number, e.g. 0300 1234567.";
+      if (!s(b.city)) f.city = "Enter the city.";
+      if (s(b.address, 240).length < 5) f.address = "Enter the delivery address.";
+      if (!s(b.product)) f.product = "Enter the product name.";
+      if (!s(b.sku, 40)) f.sku = "Enter the SKU.";
+      if (!(Number.isInteger(qty) && qty >= 1 && qty <= 999)) f.qty = "Quantity must be 1–999.";
+      if (!(cod >= 0 && cod <= 10_000_000)) f.cod = "Enter the COD amount (0 for prepaid).";
+      if (!(unitCost >= 0)) f.unitCost = "Cost can't be negative.";
+      if (!(weightKg > 0 && weightKg <= 100)) f.weightKg = "Weight must be between 0.01 and 100 kg.";
+      const c = db.couriers.find(x => x.id === b.courierId); if (!c) f.courierId = "Choose a courier.";
+      if (!/^[A-Z0-9-]{6,40}$/.test(tracking)) f.tracking = "Enter the courier tracking number.";
+      else if (db.orders.some(o => o.tracking.toUpperCase() === tracking)) f.tracking = "This tracking number is already on another order.";
+      const status = STATUSES.includes(b.status) ? b.status as OrderStatus : "Pending";
+      if (Object.keys(f).length) return err(422, "VALIDATION", "Please fix the highlighted fields.", f);
+      const today = new Date().toISOString().slice(0, 10);
+      const o: Order = { id: `o${Date.now()}`, orderNo, date: s(b.date), customer: s(b.customer), phone: s(b.phone, 20), city: s(b.city, 60), address: s(b.address, 240),
+        sku: s(b.sku, 40).toUpperCase(), product: s(b.product), qty, cod, cogs: Math.round(unitCost * qty * 100) / 100, weightKg, courierId: c!.id, tracking, status,
+        ...(status === "Delivered" ? { deliveredAt: today } : {}), ...(status === "Returned" ? { returnedAt: today } : {}) };
+      db.orders.push(o);
+      return { status: 201, body: { order: orderView(o), created: [o.id] }, audit: { action: "Created order", target: orderNo, details: `${c!.name} · ${tracking} · COD PKR ${cod.toLocaleString("en-PK")}` } };
     }
   }
 
@@ -268,8 +457,42 @@ function route(method: string, url: string, body: any, token?: string): MockResp
     if (method === "POST" && seg[1] === "import") {
       const d = allow(user, ["admin", "finance", "ops"]); if (d) return d;
       const rows: any[] = body?.rows ?? []; const rejected: { row: number; reason: string }[] = [];
-      rows.forEach((r, i) => { if (!(Number(r.collected_amount) >= 0)) rejected.push({ row: i + 2, reason: "collected_amount must be ≥ 0" }); else if (!r.tracking_no) rejected.push({ row: i + 2, reason: "tracking_no is required" }); });
-      return ok({ accepted: rows.length - rejected.length, rejected, note: "Demo mode: validated only, not added to settlement records." }, 201);
+      const lines: SettlementLine[] = [];
+      let batchRef = ""; let batchDate = DEMO_TODAY; let courierId = db.couriers[0]?.id ?? "c1";
+      rows.forEach((r, i) => {
+        if (!(Number(r.collected_amount) >= 0)) { rejected.push({ row: i + 2, reason: "collected_amount must be ≥ 0" }); return; }
+        if (!r.tracking_no) { rejected.push({ row: i + 2, reason: "tracking_no is required" }); return; }
+        const trk = String(r.tracking_no).trim().toUpperCase();
+        const ord = db.orders.find(o => o.tracking.toUpperCase() === trk || o.orderNo.toUpperCase() === String(r.order_ref ?? "").trim().toUpperCase());
+        if (ord) courierId = ord.courierId;
+        else {
+          const c = db.couriers.find(x => trk.startsWith(x.code));
+          if (c) courierId = c.id;
+        }
+        if (!batchRef && r.batch_ref) batchRef = String(r.batch_ref).trim();
+        if (r.settlement_date) batchDate = String(r.settlement_date).trim().slice(0, 10);
+        lines.push({
+          orderId: ord?.id ?? "",
+          tracking: trk,
+          courierStatus: String(r.status).toLowerCase().includes("return") ? "Returned" : "Delivered",
+          collected: Number(r.collected_amount ?? 0),
+          deliveryFee: Number(r.delivery_fee ?? 0),
+          codFee: Number(r.cod_fee ?? 0),
+          rtoFee: Number(r.rto_fee ?? 0),
+          tax: Number(r.tax ?? 0),
+          otherDeduction: Number(r.other_deduction ?? 0),
+          net: Number(r.net_amount ?? 0),
+          billedWeight: Number(r.billed_weight ?? 0.5),
+        });
+      });
+      if (lines.length > 0) {
+        const ref = batchRef || `${courierOf(courierId).code}-STL-${Date.now().toString().slice(-6)}`;
+        const received = r2(lines.reduce((s, l) => s + l.net, 0));
+        const deductions = r2(lines.reduce((s, l) => s + l.deliveryFee + l.codFee + l.rtoFee + l.tax + Math.max(0, l.otherDeduction), 0));
+        db.batches.unshift({ id: `sb${Date.now()}`, ref, courierId, date: batchDate, lines, expected: 0, received, deductions, status: "Under review" });
+        runRecon();
+      }
+      return ok({ accepted: lines.length, rejected, batchRef: batchRef || undefined }, 201);
     }
   }
 
@@ -355,13 +578,22 @@ function route(method: string, url: string, body: any, token?: string): MockResp
     if (method === "GET") return ok(db.users);
     if (method === "POST" && seg[1] === "invite") {
       if (db.users.some(x => x.email.toLowerCase() === String(body?.email).toLowerCase())) return err(409, "CONFLICT", "This email already belongs to a team member.", { email: "Already invited." });
-      const nu: User = { id: `u${Date.now()}`, name: body.name, email: body.email, role: body.role, status: "Invited", lastActive: "—" }; db.users.push(nu); return ok(nu, 201);
+      if (body?.role === "courier" && !db.couriers.some(c => c.id === body?.courierId)) return err(400, "VALIDATION_ERROR", "Courier Staff must belong to a courier company.", { courierId: "Select a courier." });
+      // With a temporary password the account is active immediately (admin-created login).
+      const pw = String(body?.password ?? "");
+      if (pw && (pw.length < 8 || !/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/[0-9]/.test(pw))) return err(400, "VALIDATION_ERROR", "Password is too weak.", { password: "8+ characters with upper, lower and a number." });
+      const nu: User = { id: String(body?.id ?? "").trim() || `u${Date.now()}`, name: body.name, email: String(body.email).trim().toLowerCase(), role: body.role, status: pw ? "Active" : "Invited", lastActive: "—", courierId: body.role === "courier" ? body.courierId : undefined };
+      db.users.push(nu);
+      if (pw) { const list = readRegUsers(); list.push({ user: nu, password: pw, businessName: db.business.name }); saveRegUsers(list); }
+      return ok(nu, 201);
     }
     if (method === "PATCH" && seg[1]) {
       const t = db.users.find(x => x.id === seg[1]); if (!t) return err(404, "NOT_FOUND", "User not found.");
       const admins = db.users.filter(x => x.role === "admin" && x.status === "Active");
       if (t.role === "admin" && admins.length === 1 && (body.role !== "admin" || body.status === "Deactivated")) return err(422, "LAST_ADMIN", "The business must keep at least one active Admin.");
-      Object.assign(t, body); return ok(t);
+      const role = body?.role ?? t.role;
+      if (role === "courier" && !db.couriers.some(c => c.id === (body?.courierId ?? t.courierId))) return err(400, "VALIDATION_ERROR", "Courier Staff must belong to a courier company.", { courierId: "Select a courier." });
+      Object.assign(t, { role, status: body?.status ?? t.status, courierId: role === "courier" ? (body?.courierId ?? t.courierId) : undefined }); return ok(t);
     }
   }
 
@@ -465,7 +697,7 @@ if (!seeded) (() => {
   }
 })();
 
-const CAT_BY_SEG: Record<string, AuditCategory> = { users: "Users", business: "Business", couriers: "Couriers", orders: "Orders", shipments: "Orders", settlements: "Settlements", reconciliations: "Reconciliation", discrepancies: "Discrepancies", expenses: "Expenses", periods: "Reconciliation" };
+const CAT_BY_SEG: Record<string, AuditCategory> = { scanproof: "ScanProof", users: "Users", business: "Business", couriers: "Couriers", orders: "Orders", shipments: "Orders", settlements: "Settlements", reconciliations: "Reconciliation", discrepancies: "Discrepancies", expenses: "Expenses", periods: "Reconciliation" };
 const fmtV = (v: unknown) => v === undefined || v === null || v === "" ? "—" : typeof v === "number" ? v.toLocaleString("en-PK") : String(v);
 
 function describe(method: string, path: string, body: any, res: MockResponse, before: Record<string, unknown> | null) {
@@ -473,6 +705,7 @@ function describe(method: string, path: string, body: any, res: MockResponse, be
   const category: AuditCategory = CAT_BY_SEG[seg[0]] ?? "Business";
   let action = `${method} ${path}`, target = seg[1] ?? seg[0] ?? "—", details = "";
   const changes = before ? Object.keys(b).filter(k => !["action", "note", "amount"].includes(k) && k in before && String(before[k] ?? "") !== String(b[k] ?? "")).map(k => ({ field: k, from: fmtV(before[k]), to: fmtV(b[k]) })) : [];
+  if (res.audit) return { category, action: res.audit.action, target: res.audit.target, details: res.audit.details ?? "", changes: undefined };
   switch (seg[0]) {
     case "users":
       if (seg[1] === "invite") { action = "Invited user"; target = String(b.email); details = `Role: ${b.role}`; }
@@ -508,10 +741,10 @@ function snapshot(method: string, path: string): Record<string, unknown> | null 
 }
 
 /** Public entry point: routes the request, then appends to the audit trail. */
-export function handle(method: string, url: string, body: any, token?: string): MockResponse {
+export async function handle(method: string, url: string, body: any, token?: string): Promise<MockResponse> {
   const path = new URL(url, "http://mock").pathname.replace(/^\/api\/v1/, "");
   const [kind, uid] = (token ?? "").split(".");
-  const actor = kind === "demo" ? db.users.find(u => u.id === uid) : undefined;
+  const actor = (kind === "demo" || kind === "srv") ? db.users.find(u => u.id === uid) : undefined;
   const now = new Date().toISOString();
 
   if (method === "GET" && path === "/audit-log") {
@@ -522,9 +755,14 @@ export function handle(method: string, url: string, body: any, token?: string): 
   }
 
   const before = snapshot(method, path);
-  const res = route(method, url, body, token);
+  const res = await routeAsync(method, url, body, token);
   const requestId = (res.body as any)?.error?.requestId;
 
+  if (path === "/auth/signup") {
+    const email = String(body?.email ?? "").trim(); const u = db.users.find(x => x.email.toLowerCase() === email.toLowerCase());
+    if (res.status === 201 && u) pushAudit({ at: now, actor: u.name, actorEmail: u.email, role: u.role, category: "Auth", action: "Registered account", target: email, details: `Role: ${u.role}`, outcome: "Success", method, path });
+    return res;
+  }
   if (path === "/auth/login") {
     const email = String(body?.email ?? "").trim(); const u = db.users.find(x => x.email.toLowerCase() === email.toLowerCase());
     if (res.status === 200 && u) pushAudit({ at: now, actor: u.name, actorEmail: u.email, role: u.role, category: "Auth", action: "Signed in", target: "Session", details: body?.remember ? "Password sign-in · keep me signed in (8 h)" : "Password sign-in (30 min session)", outcome: "Success", method, path });
@@ -533,13 +771,20 @@ export function handle(method: string, url: string, body: any, token?: string): 
   }
   if (!actor) return res;
   if (path === "/auth/logout") { pushAudit({ at: now, actor: actor.name, actorEmail: actor.email, role: actor.role, category: "Auth", action: "Signed out", target: "Session", details: "Manual sign-out", outcome: "Success", method, path }); return res; }
-  if (res.status === 403) { pushAudit({ at: now, actor: actor.name, actorEmail: actor.email, role: actor.role, category: "Security", action: "Access denied", target: `${method} ${path}`, details: (res.body as any)?.error?.message ?? "Forbidden", outcome: "Denied", method, path, requestId }); return res; }
-  if (method === "GET" || path.startsWith("/notifications") || path.startsWith("/auth/")) return res;
+  if (res.status === 403) { pushAudit({ at: now, actor: actor.name, actorEmail: actor.email, role: actor.role, category: "Security", action: "Access denied", target: `${method} ${path}`, details: (res.body as any)?.error?.message ?? "Forbidden", outcome: "Denied", method, path, requestId }); return stripAudit(res); }
+  // ScanProof: rejected scans are security-relevant and are audited even though they return 200.
+  if (path === "/scanproof/scan" && res.audit && res.status === 200) {
+    const rejected = res.audit.action.startsWith("Scan rejected") || res.audit.action.startsWith("Duplicate");
+    if (rejected) pushAudit({ at: now, actor: actor.name, actorEmail: actor.email, role: actor.role, category: "ScanProof", action: res.audit.action, target: res.audit.target, details: res.audit.details ?? "", outcome: "Denied", method, path });
+    return stripAudit(res);
+  }
+  if (method === "GET" || path.startsWith("/notifications") || path.startsWith("/auth/")) return stripAudit(res);
 
   const d = describe(method, path, body, res, before);
   const failed = res.status >= 400;
   pushAudit({ at: now, actor: actor.name, actorEmail: actor.email, role: actor.role, ...d, details: failed ? `Rejected: ${(res.body as any)?.error?.message ?? res.status}` : d.details, outcome: failed ? "Failed" : "Success", method, path, requestId });
-  return res;
+  return stripAudit(res);
 }
+const stripAudit = (r: MockResponse): MockResponse => ({ status: r.status, body: r.body, headers: r.headers });
 
 liveAlerts = true;

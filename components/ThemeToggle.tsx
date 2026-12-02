@@ -13,7 +13,7 @@ export function applyTheme(pref: ThemePref) {
 }
 
 
-export function ThemeToggle({ className = "" }: { className?: string }) {
+export function ThemeToggle({ className = "", compact = false }: { className?: string; compact?: boolean }) {
   const [pref, setPref] = useState<ThemePref>("system");
   useEffect(() => {
     let p: ThemePref = "system";
@@ -28,6 +28,10 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
   const opts: { v: ThemePref; icon: React.ReactNode; label: string }[] = [
     { v: "light", icon: <Sun size={15} />, label: "Light theme" }, { v: "dark", icon: <Moon size={15} />, label: "Dark theme" }, { v: "system", icon: <Monitor size={15} />, label: "Match system" },
   ];
+  if (compact) {
+    const i = opts.findIndex(o => o.v === pref); const cur = opts[i] ?? opts[2]; const next = opts[(i + 1) % opts.length];
+    return <button type="button" className={`tb-icon ${className}`} onClick={() => set(next.v)} aria-label={`${cur.label} (switch to ${next.label.toLowerCase()})`} title={`${cur.label} · click for ${next.label.toLowerCase()}`}>{cur.icon}</button>;
+  }
   return (
     <div className={`theme-toggle ${className}`} role="group" aria-label="Colour theme">
       {opts.map(o => <button key={o.v} type="button" aria-pressed={pref === o.v} aria-label={o.label} title={o.label} onClick={() => set(o.v)}>{o.icon}</button>)}

@@ -28,6 +28,7 @@ function clearStored() {
 interface AuthCtx {
   session: Session | null; ready: boolean;
   login: (email: string, password: string, remember: boolean) => Promise<Session>;
+  signup: (input: { name: string; email: string; password: string; role: "admin" | "finance" | "ops" | "viewer"; businessName?: string; remember: boolean }) => Promise<Session>;
   logout: (reason?: "expired" | "manual") => Promise<void>;
 }
 const Ctx = createContext<AuthCtx | null>(null);
@@ -47,20 +48,67 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async (reason: "expired" | "manual" = "manual") => {
-    if (ref.current && reason === "manual") { try { await api.post("/auth/logout", {}, { silent: true }); } catch { /* best effort */ } }
+    if (ref.current && reason === "manual") {
+      try { await api.post("/auth/logout", {}, { silent: true }); } catch { /* best effort */ }
+      try { await fetch("/api/v1/auth/logout", { method: "POST", credentials: "include" }); } catch { /* best effort */ }
+    }
     clearStored(); setSession(null); ref.current = null;
     const next = encodeURIComponent(window.location.pathname + window.location.search);
     window.location.assign(reason === "expired" ? `/login?reason=expired&next=${next}` : "/login?reason=signed_out");
   }, []);
 
-  const login = useCallback(async (email: string, password: string, remember: boolean) => {
-    const s = await api.post<Session>("/auth/login", { email, password, remember });
+  const persistSession = useCallback((s: Session, remember: boolean) => {
     const store = remember ? localStorage : sessionStorage;
     try { store.setItem(KEY, JSON.stringify(s)); } catch { /* storage blocked: session stays in memory */ }
     document.cookie = `${PRESENCE_COOKIE}=1; Path=/; SameSite=Lax; Max-Age=${Math.floor((s.expiresAt - Date.now()) / 1000)}`;
     ref.current = s; setSession(s);
-    return s;
   }, []);
+
+  const login = useCallback(async (email: string, password: string, remember: boolean) => {
+    const s = await api.post<Session>("/auth/login", { email, password, remember });
+    // Also sync server httpOnly session cookie (for AI Chatbot & server routes)
+    try {
+      const res = await fetch("/api/v1/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, remember }),
+        credentials: "include",
+      });
+      if (res.ok) {
+        const srv = (await res.json()) as Session;
+        if (srv.token) s.token = srv.token;
+      }
+    } catch { /* fallback to mock token */ }
+    persistSession(s, remember);
+    return s;
+  }, [persistSession]);
+
+  const signup = useCallback(async (input: { name: string; email: string; password: string; role: "admin" | "finance" | "ops" | "viewer"; businessName?: string; remember: boolean }) => {
+    const stableId = `usr_${Math.random().toString(36).slice(2, 10)}`;
+    // Register on server first if available, and in mock backend
+    let srvSession: Session | null = null;
+    try {
+      const res = await fetch("/api/v1/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: stableId, ...input }),
+        credentials: "include",
+      });
+      if (res.ok) {
+        srvSession = (await res.json()) as Session;
+      } else if (res.status === 409) {
+        const err = await res.json();
+        throw new ApiError("conflict", err?.error?.message || "Email already exists.", 409, "CONFLICT", err?.error?.fields);
+      }
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+    }
+
+    const s = await api.post<Session>("/auth/signup", { id: srvSession?.user.id ?? stableId, ...input });
+    if (srvSession?.token) s.token = srvSession.token;
+    persistSession(s, input.remember);
+    return s;
+  }, [persistSession]);
 
   // Global 401 handling → session expired.
   useEffect(() => onApiError((e: ApiError, c) => {
@@ -74,7 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(id);
   }, [session, logout]);
 
-  const value = useMemo(() => ({ session, ready, login, logout }), [session, ready, login, logout]);
+  const value = useMemo(() => ({ session, ready, login, signup, logout }), [session, ready, login, signup, logout]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

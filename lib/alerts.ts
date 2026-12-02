@@ -20,8 +20,11 @@ export interface AlertPrefs {
   popupMin: Priority;                     // show pop-up toasts for this priority and above
   criticalRepeat: boolean;                // repeat the Critical alarm until acknowledged (max 3×)
   quiet: boolean;                         // quiet hours: 22:00–08:00, only Critical makes a sound
+  voice: boolean;                         // read High/Critical alerts aloud after the tone
+  voiceMin: Priority;                     // speak this priority and above
+  voiceRate: number;                      // 0.8–1.3
 }
-export const DEFAULT_PREFS: AlertPrefs = { sound: true, volume: .6, soundMin: "Medium", popupMin: "Medium", criticalRepeat: true, quiet: false };
+export const DEFAULT_PREFS: AlertPrefs = { sound: true, volume: .6, soundMin: "Medium", popupMin: "Medium", criticalRepeat: true, quiet: false, voice: true, voiceMin: "High", voiceRate: 1 };
 const KEY = "mx_alert_prefs";
 const EVT = "mx-alert-prefs";
 
@@ -81,5 +84,56 @@ export function playAlert(p: Priority, opts: { force?: boolean; repeat?: number 
   let t = c.currentTime + .02;
   const times = opts.repeat ?? (p === "Critical" && prefs.criticalRepeat && !opts.force ? 2 : 1);
   for (let i = 0; i < times; i++) t += PATTERNS[p](c, t, prefs.volume) + .25;
+  lastToneEnds = performance.now() + (t - c.currentTime) * 1000;
   return true;
 }
+
+// ---------------- Voice alerts (Web Speech API, no audio files, no network) ----------------
+let lastToneEnds = 0;
+export const voiceSupported = () => typeof window !== "undefined" && "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
+
+/** A clear English voice: prefers natural/neural voices, then any en-* voice. Voices load async in Chrome. */
+function pickVoice(): SpeechSynthesisVoice | null {
+  const vs = window.speechSynthesis.getVoices(); if (!vs.length) return null;
+  const en = vs.filter(v => /^en(-|_|$)/i.test(v.lang));
+  const score = (v: SpeechSynthesisVoice) =>
+    (/natural|neural|online|enhanced|premium/i.test(v.name) ? 8 : 0) + (/en-(GB|IN|PK)/i.test(v.lang) ? 2 : 0) + (/google|microsoft|samantha|daniel/i.test(v.name) ? 2 : 0) + (v.localService ? 1 : 0);
+  return [...en].sort((a, b) => score(b) - score(a))[0] ?? vs[0];
+}
+if (typeof window !== "undefined" && voiceSupported()) window.speechSynthesis.onvoiceschanged = () => { /* warms the voice list */ };
+
+/** Makes alert text sound natural: "PKR 5,579.4" → "5,579.4 rupees", "ZL-10443" → "Z L 10443", "·" → pause. */
+function speakable(s: string) {
+  return s
+    .replace(/PKR\s?([\d,]+(?:\.\d+)?)/g, "$1 rupees")
+    .replace(/\b([A-Z]{2,4})-(\d{3,})\b/g, (_, a: string, n: string) => `${a.split("").join(" ")} ${n}`)
+    .replace(/\s*·\s*/g, ". ")
+    .replace(/\bSLA\b/g, "S L A").replace(/\bRTO\b/g, "R T O").replace(/\bCOD\b/g, "C O D");
+}
+
+export interface SpeakItem { priority: Priority; title: string; body?: string }
+/** Reads alerts aloud after the tone finishes. `force` ignores prefs (used by the Test button). */
+export function speakAlert(items: SpeakItem[], opts: { force?: boolean } = {}) {
+  if (!voiceSupported() || !items.length) return false;
+  const prefs = getPrefs();
+  const top = [...items].sort((a, b) => RANK[b.priority] - RANK[a.priority])[0];
+  if (!opts.force) {
+    if (!prefs.sound || !prefs.voice || RANK[top.priority] < RANK[prefs.voiceMin]) return false;
+    const h = new Date().getHours();
+    if (prefs.quiet && (h >= 22 || h < 8) && top.priority !== "Critical") return false;
+  }
+  const eligible = opts.force ? items : items.filter(i => RANK[i.priority] >= RANK[prefs.voiceMin]);
+  const more = eligible.length - 1;
+  const text = `${top.priority} priority alert. ${speakable(top.title)}. ${top.body ? speakable(top.body) + "." : ""}${more > 0 ? ` And ${more} more alert${more > 1 ? "s" : ""}.` : ""}`;
+
+  const say = () => {
+    const synth = window.speechSynthesis; synth.cancel(); // never queue up a backlog of stale alerts
+    const u = new SpeechSynthesisUtterance(text);
+    const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "en-GB";
+    u.rate = Math.min(1.3, Math.max(.8, prefs.voiceRate)); u.pitch = 1; u.volume = Math.min(1, prefs.volume + .25);
+    synth.speak(u);
+  };
+  setTimeout(say, Math.max(150, lastToneEnds - performance.now() + 200));
+  return true;
+}
+export const stopSpeaking = () => { if (voiceSupported()) window.speechSynthesis.cancel(); };

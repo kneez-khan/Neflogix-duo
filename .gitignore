@@ -2,9 +2,9 @@
 .env.*
 !.env.example
 node_modules/
-.next/
+.next*/
 .vercel/
 *.log
 .DS_Store
-.next-verify/
 *.tsbuildinfo
+data/

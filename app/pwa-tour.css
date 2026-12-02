@@ -1,0 +1,96 @@
+/* ======================================================================
+   PWA bar (update / install / what's new), What's new sheet, product tour.
+   Same language as the notification centre: solid surface, hairlines.
+   ====================================================================== */
+:root { --x-line: color-mix(in srgb, var(--text) 8%, transparent); --x-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), 0 2px 4px rgba(16,14,40,.04), 0 16px 40px -10px rgba(16,14,40,.22); }
+:root[data-theme="dark"] { --x-line: rgba(255,255,255,.07); --x-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 18px 44px -10px rgba(0,0,0,.65); }
+
+/* ---------- Bottom bar ---------- */
+.pwa-dock { position: fixed; left: 0; right: 0; bottom: 20px; z-index: 130; display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+.pwa-bar { pointer-events: auto; display: flex; align-items: center; gap: 12px; width: min(560px, 100%); padding: 10px 10px 10px 12px; border-radius: 12px; background: var(--surface); box-shadow: var(--x-shadow); animation: pwa-up .28s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes pwa-up { from { opacity: 0; transform: translateY(12px); } }
+.pwa-ic { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 8px; color: var(--muted); border: 1px solid var(--x-line); }
+.pwa-ic.accent { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.pwa-txt { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.pwa-txt b { font-size: 13px; font-weight: 650; color: var(--text); }
+.pwa-txt span { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pwa-acts { display: flex; align-items: center; gap: 4px; flex: none; }
+.pwa-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background .12s, color .12s, opacity .12s; }
+.pwa-btn:hover { color: var(--text); background: var(--surface-3); }
+.pwa-btn.primary { color: #fff; background: var(--text); }
+:root[data-theme="dark"] .pwa-btn.primary { color: var(--surface); }
+.pwa-btn.primary:hover { opacity: .88; background: var(--text); color: #fff; }
+:root[data-theme="dark"] .pwa-btn.primary:hover { color: var(--surface); }
+.pwa-btn:disabled { opacity: .6; cursor: default; }
+.pwa-x { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 7px; background: none; color: var(--faint); cursor: pointer; }
+.pwa-x:hover { color: var(--text); background: var(--surface-3); }
+.spin { animation: pwa-spin 1s linear infinite; } @keyframes pwa-spin { to { transform: rotate(360deg); } }
+
+/* ---------- What's new sheet ---------- */
+.pwa-scrim { position: fixed; inset: 0; z-index: 140; display: grid; place-items: center; padding: 16px; background: rgba(12, 10, 30, .38); animation: pwa-fade .15s ease-out both; }
+@keyframes pwa-fade { from { opacity: 0; } }
+.pwa-sheet { width: min(460px, 100%); max-height: calc(100vh - 32px); overflow: auto; border-radius: 14px; background: var(--surface); box-shadow: var(--x-shadow); animation: pwa-up .22s cubic-bezier(.2,.8,.2,1) both; }
+.pwa-sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 14px 4px 22px; }
+.pwa-ver { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.pwa-sheet h2 { margin: 4px 0 0; font-size: 17px; font-weight: 650; letter-spacing: -.015em; color: var(--text); line-height: 1.3; }
+.pwa-notes { list-style: none; margin: 12px 0 0; padding: 0 22px; }
+.pwa-notes li { display: grid; grid-template-columns: 70px 1fr; gap: 10px; padding: 11px 0; border-top: 1px solid var(--x-line); font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.pwa-notes li:first-child { border-top: 0; }
+.pwa-tag { align-self: start; margin-top: 1px; font-size: 11px; font-weight: 650; }
+.pwa-tag.t-new { color: var(--accent); } .pwa-tag.t-improved { color: var(--p-info, #2563eb); } .pwa-tag.t-fixed { color: var(--muted); }
+.pwa-sheet-foot { display: flex; justify-content: flex-end; gap: 6px; padding: 12px 14px; margin-top: 8px; border-top: 1px solid var(--x-line); }
+
+/* ---------- Product tour ---------- */
+.tour { position: fixed; inset: 0; z-index: 150; }
+.tour-block { position: absolute; inset: 0; }
+.tour-dim { position: absolute; inset: 0; background: rgba(12, 10, 30, .5); animation: pwa-fade .2s ease-out both; pointer-events: none; }
+.tour-spot { position: absolute; border-radius: 10px; pointer-events: none; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent), 0 0 0 9999px rgba(12, 10, 30, .5);
+  transition: left .28s cubic-bezier(.2,.8,.2,1), top .28s cubic-bezier(.2,.8,.2,1), width .28s cubic-bezier(.2,.8,.2,1), height .28s cubic-bezier(.2,.8,.2,1); }
+.tour-card { position: absolute; padding: 0 16px 12px; border-radius: 12px; background: var(--surface); box-shadow: var(--x-shadow); overflow: hidden;
+  transition: left .28s cubic-bezier(.2,.8,.2,1), top .28s cubic-bezier(.2,.8,.2,1), bottom .28s cubic-bezier(.2,.8,.2,1); animation: pwa-fade .2s ease-out both; }
+.tour-prog { height: 2px; margin: 0 -16px 12px; background: var(--x-line); }
+.tour-prog i { display: block; height: 100%; background: var(--accent); transition: width .28s ease; }
+.tour-top { display: flex; align-items: center; justify-content: space-between; }
+.tour-kicker { font-size: 11.5px; font-weight: 600; color: var(--faint); }
+.tour-kicker em { font-style: normal; font-weight: 500; margin-left: 6px; font-variant-numeric: tabular-nums; }
+.tour-x { width: 26px; height: 26px; display: grid; place-items: center; margin-right: -8px; border: 0; border-radius: 7px; background: none; color: var(--faint); cursor: pointer; }
+.tour-x:hover { color: var(--text); background: var(--surface-3); }
+.tour-card h3 { margin: 6px 0 4px; font-size: 15px; font-weight: 650; letter-spacing: -.01em; color: var(--text); }
+.tour-card p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.tour-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
+.tour-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background .12s, color .12s, opacity .12s; }
+.tour-btn.ghost { margin-left: -10px; background: none; color: var(--muted); }
+.tour-btn.ghost:hover { color: var(--text); background: var(--surface-3); }
+.tour-btn.primary { color: #fff; background: var(--text); }
+:root[data-theme="dark"] .tour-btn.primary { color: var(--surface); }
+.tour-btn.primary:hover { opacity: .88; }
+.tour-btn:focus-visible, .pwa-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 760px) {
+  .pwa-dock { bottom: calc(72px + env(safe-area-inset-bottom)); padding: 0 12px; }
+  .pwa-bar { flex-wrap: wrap; }
+  .pwa-txt span { white-space: normal; }
+  .pwa-acts { width: 100%; justify-content: flex-end; }
+  .tour-card.side-sheet { bottom: calc(12px + env(safe-area-inset-bottom)) !important; }
+}
+@media (prefers-reduced-motion: reduce) { .pwa-bar, .pwa-sheet, .pwa-scrim, .tour-spot, .tour-card, .tour-dim, .tour-prog i, .spin { animation: none !important; transition: none !important; } }
+
+/* ---------- Install prompt ---------- */
+.pwa-install { gap: 14px; padding: 12px 12px 12px 12px; width: min(600px, 100%); border-radius: 16px; }
+.pwa-logo { width: 44px; height: 44px; flex: none; border-radius: 11px; display: block; box-shadow: 0 0 0 1px var(--x-line), 0 4px 12px -4px rgba(1, 7, 44, .35); }
+.pwa-install .pwa-txt { gap: 3px; }
+.pwa-install .pwa-txt > b { display: flex; align-items: center; gap: 8px; font-size: 14px; letter-spacing: -.005em; }
+.pwa-install .pwa-txt span b { font-weight: 650; color: var(--text-2); }
+.pwa-free { font-size: 10.5px; font-weight: 650; color: var(--muted); padding: 1px 7px; border-radius: 999px; border: 1px solid var(--x-line); }
+.pwa-perks { display: flex; flex-wrap: wrap; gap: 4px 0; white-space: normal !important; }
+.pwa-perks i { font-style: normal; }
+.pwa-perks i + i::before { content: "·"; margin: 0 7px; color: var(--faint); }
+.pwa-btn.accent { height: 34px; padding: 0 14px; color: #fff; background: var(--accent); box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, 0 4px 12px -4px color-mix(in srgb, var(--accent) 70%, transparent); }
+.pwa-btn.accent:hover { color: #fff; background: var(--accent); filter: brightness(1.08); }
+.pwa-install .pwa-btn:not(.accent) { height: 34px; }
+@media (max-width: 760px) {
+  .pwa-install { flex-wrap: wrap; }
+  .pwa-install .pwa-txt { flex: 1 1 0; }
+  .pwa-install .pwa-acts { width: 100%; padding-left: 58px; justify-content: flex-start; }
+  .pwa-install .pwa-acts .accent { order: -1; }
+}
